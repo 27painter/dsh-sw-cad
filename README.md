@@ -8,7 +8,7 @@ English | [中文](README.zh.md)
 
 > Other CAD MCP servers hand the agent tools. **This one hands it a delivery it can prove.**
 
-A dsh / Codex plugin that lets an agent drive **AutoCAD and SolidWorks** for real: draw on an ISO sheet,
+A dsh / Codex / Antigravity plugin that lets an agent drive **AutoCAD and SolidWorks** for real: draw on an ISO sheet,
 model a part, export STEP, and then **read the result back** and say whether it holds up. Two MCP servers,
 two skills, and one command — `dsh-sw-cad deliver` — that turns "the agent says it finished" into a
 verdict you can check. When the drawing has to be checked by someone else, a second profile also holds the
@@ -29,15 +29,16 @@ dsh-sw-cad deliver D:\work\part-001 --require drawing,pdf
 | `autocad-mcp-pro` skill | How to drive the AutoCAD MCP: layer discipline, ISO 7200 title block, real dimension entities, the delivery gate | **authored here** — upstream ships no AutoCAD skill |
 | `dsh-sw-cad` CLI | install, doctor, where, serve, **deliver**, **mode** | **authored here** |
 | Codex plugin shell | `.codex-plugin/plugin.json`, `.mcp.json`, two lazy skills, and a read-only `SessionStart` preflight | **authored here** |
-| `lib/standards.json` | The value table half-delivery mode judges against: fits, material grades, heat and surface treatment, the Ra series | **authored here** |
+| Antigravity plugin shell | `.antigravity-plugin/plugin.json`, `mcp_config.json`, root `hooks.json`, and `scripts/antigravity-preflight.mjs` (reuses `skills/` and `assets/icon.png`) | **authored here** |
+| `deliver` checker & value table | Offline verification for DXF/DWG/PDF/STEP/review reports and the half-delivery value table (fits, material grades, heat and surface treatment, Ra series); no copy is kept in this repository | upstream [27painter/cad-deliver-mcp](https://github.com/27painter/cad-deliver-mcp), from PyPI, pinned to `1.0.1` |
 | `patches/` | Two upstream defects fixed, offered upstream as PRs | **authored here** |
 
-Nothing upstream is vendored. The installer fetches the PyPI package and clones the skill at a pinned
+Nothing upstream is vendored. The installer fetches the PyPI packages and clones the skill at a pinned
 commit, so upstream keeps ownership of its code and you get its current release.
 
 ## Install
 
-Four routes. Pick one.
+Five routes. Pick one.
 
 **1. As a Codex plugin** — install it from the repository's marketplace:
 
@@ -65,7 +66,31 @@ enabled = false
 Use the same block with `solidworks` when only AutoCAD is installed. The manual
 `codex-config.snippet.toml` is for a non-plugin, npm-global setup; do not add it beside the plugin.
 
-**2. As a dsh plugin** — the whole install is one line; `package.json` declares `dsh.bundle.patch`, so dsh
+**2. As a Google Antigravity plugin** — install from a local clone or GitHub repository with `agy`:
+
+```powershell
+agy plugin validate ./
+agy plugin install ./        # or: agy plugin install 27painter/dsh-sw-cad
+agy plugin list
+```
+
+Antigravity uses its own files beside the Codex/dsh configuration (`skills/` and `assets/icon.png` are reused):
+
+- **Manifest**: `.antigravity-plugin/plugin.json` (closed schema — Codex's `interface` block is rejected).
+- **MCP config**: `mcp_config.json` (Antigravity **ignores `.mcp.json`**). It expands `${PLUGIN_ROOT}` and sets
+  `timeoutSeconds: 600` for the first-use upstream install (do not add `type`, `startup_timeout_sec`, or
+  `tool_timeout_sec`).
+- **Hook**: root `hooks.json` (flat `SessionStart` array) runs `node ./scripts/antigravity-preflight.mjs`
+  (`timeout: 60`), prints `{"injectSteps":[{"userMessage":"…"}]}`, and always exits `0` because Antigravity
+  treats non-zero hook exits as fail-open.
+- **Discovery**: `.agents/plugins/marketplace.json` is Codex-only and is not read by Antigravity; use
+  `agy plugin install` or `.agents/plugins/<folder>/` with `plugins.json`. Use non-strict `agy plugin validate ./`
+  since this multi-host repository also ships Codex and dsh manifests. On Windows, if `agy plugin install ./` hits
+  `rename ... Access is denied` (file handles held by a running Antigravity instance or `.git`/`node_modules`),
+  extract `npm pack` into a clean directory and install from that `package` folder (or close Antigravity briefly
+  while installing).
+
+**3. As a dsh plugin** — the whole install is one line; `package.json` declares `dsh.bundle.patch`, so dsh
 loads `cordis.patch.yml`, which inserts one row: this package. On first load the plugin resolves its paths,
 installs the pinned upstream servers if they are missing, then registers both MCP clients with absolute
 paths. If that cannot succeed it throws with the failing path instead of registering rows that fail silently.
@@ -74,7 +99,7 @@ paths. If that cannot succeed it throws with the failing path instead of registe
 dsh plugin --profile web add dsh-sw-cad
 ```
 
-**3. npm, global** — same result, plus the CLI on PATH:
+**4. npm, global** — same result, plus the CLI on PATH:
 
 ```bash
 npm install -g dsh-sw-cad
@@ -82,7 +107,7 @@ dsh-sw-cad install
 dsh-sw-cad doctor
 ```
 
-**4. From a checkout** — no npm needed, and the only route that gives you `bootstrap.ps1 -Check`, which
+**5. From a checkout** — no npm needed, and the only route that gives you `bootstrap.ps1 -Check`, which
 inspects ten things and repairs only what is missing:
 
 ```powershell
@@ -93,13 +118,18 @@ cd dsh-sw-cad
 ```
 
 > [!WARNING]
-> Route 4 also writes `~/.dsh/cordis.patch.yml`. With the dsh plugin installed that is a second registration
+> Route 5 also writes `~/.dsh/cordis.patch.yml`. With the dsh plugin installed that is a second registration
 > of the same two servers under the same `serverName`, and dsh refuses the duplicate — the session fails to
 > start. Use one route or the other; with the plugin, keep that file at `[]`.
 
-**Prerequisites:** Windows 10/11 with AutoCAD and/or SolidWorks, Python ≥ 3.11, and dsh or Codex. Node ≥ 20
-for the Codex plugin, dsh plugin, and npm routes. Git optional — the installer falls back to a codeload zip
-when git is blocked.
+**Prerequisites:** Windows 10/11 with AutoCAD and/or SolidWorks, Python ≥ 3.11, and dsh, Codex, or Antigravity.
+Node ≥ 20 for the Codex plugin, Antigravity plugin, dsh plugin, and npm routes. Git optional — the installer falls
+back to a codeload zip when git is blocked.
+
+The `deliver` command is powered by upstream [`cad-deliver-mcp`](https://github.com/27painter/cad-deliver-mcp)
+(PyPI, pinned to `1.0.1` in [`lib/upstream.json`](lib/upstream.json)). `bootstrap.ps1` and `dsh-sw-cad install`
+install it automatically; for standalone `deliver` use on a machine without CAD, run `pip install cad-deliver-mcp==1.0.1`
+(which pulls `ezdxf` and `PyMuPDF`).
 
 The two upstream projects' own install instructions, kept verbatim for debugging a hand install, are in
 [`docs/upstream-install.md`](docs/upstream-install.md).
@@ -116,7 +146,7 @@ servers for nothing.
 
 ### Use the servers from any MCP client
 
-dsh and Codex are not required. Both are ordinary stdio MCP servers, so any client that takes an
+dsh, Codex, and Antigravity are not required. Both are ordinary stdio MCP servers, so any client that takes an
 `mcpServers` map can start them. With `npm install -g dsh-sw-cad`:
 
 ```json
@@ -213,10 +243,12 @@ verdict: fail  (5 failure(s), 1 warning(s))
 ```
 
 **Three exit codes, not two:** `0` the delivery holds up, `1` it does not, `2` it could not be judged. `2`
-means a reader was missing — no ezdxf, so a DXF cannot be read; no PyMuPDF, so a PDF cannot; no converter, so
-a DWG cannot. The verdict is `unknown` there, **never `pass`**: a check that was skipped must not be reported as
-one that succeeded, because the caller reads `pass` and stops looking. `counts.blocked` and `blocked[]` in
-`delivery.json` name each check that could not run and why.
+means the checker or a reader was missing — no `cad-deliver-mcp` package, no ezdxf so a DXF cannot be read,
+no PyMuPDF so a PDF cannot, or no converter so a DWG cannot. The verdict is `unknown` there, **never `pass`**
+(even when `cad-deliver-mcp` itself is missing, `lib/deliver.py` still writes `delivery.json` with
+`verdict: "unknown"`, `counts.blocked: 1`, and `blocked[0].id: "cad_deliver.imported"`): a check that was
+skipped must not be reported as one that succeeded, because the caller reads `pass` and stops looking.
+`counts.blocked` and `blocked[]` in `delivery.json` name each check that could not run and why.
 
 **An empty folder is a failure** — a job that produced nothing must never report success. Every file gets a
 SHA-256 in `delivery.json`, so "this is the version that was checked" is a fact rather than a filename.
@@ -236,9 +268,11 @@ route the check has to be invoked — in the task instruction, or as the last st
 
 ### Two profiles
 
-`normal` (default) checks the files. `half` also requires the values written on the drawing to come from
-`lib/standards.json`: fits (`H7/g6`), material grades (`45`, `40Cr`, `6061`), roughness in the preferred
-series. A value outside the table fails, and so does a drawing with no material and no `Ra`.
+`normal` (default) checks the files. `half` also requires the values written on the drawing to come from the
+standards table shipped with `cad-deliver-mcp` (PyPI, pinned to `1.0.1`; this repository no longer holds a copy):
+fits (`H7/g6`), material grades (`45`, `40Cr`, `6061`), roughness in the preferred series. A value outside the
+table fails, and so does a drawing with no material and no `Ra`. Both `normal` and `half` are historical spellings
+mapped upstream to rule profile `LEGACY_COMPAT` + `delivery_mode` (`normal` / `half`).
 
 ```powershell
 dsh-sw-cad mode half        # set once; every later deliver inherits it
@@ -274,11 +308,11 @@ a 99.2% cut. Both sides measured the same way: `tools/list` bytes on the wire, c
 ```
 you speak natural language
    │
-   ├─ dsh / Codex loads a skill by its SKILL.md description
+   ├─ dsh / Codex / Antigravity loads a skill by its SKILL.md description
    │      ├─ solidworks-automation → sw_*.py → COM → SolidWorks
    │      └─ autocad-mcp-pro       → search_tools / call_tool → MCP → AutoCAD
    │
-   └─ MCP servers (cordis.patch.yml / Codex plugin .mcp.json)
+   └─ MCP servers (cordis.patch.yml / Codex .mcp.json / Antigravity mcp_config.json)
           ├─ autocad    upstream discovery, 2 entry tools
           └─ solidworks upstream discovery, 3 entry tools
 ```
@@ -306,10 +340,21 @@ The Codex plugin shell was installed from this repository's local marketplace in
 `SessionStart` completed with `doctor --plugin`, and `npm run test:serve` opened both packaged entries:
 AutoCAD reported 2 tools, SolidWorks 3.
 
+In 3.3.0:
+- **Delivery decoupling (`cad-deliver-mcp==1.0.1`)**: verified on Windows in a clean PyPI venv (non-editable) —
+  `deliver` returns `pass`, all 12 cases in `test/deliver.test.mjs` pass, uninstalling `cad-deliver-mcp` fails
+  the test suite as expected (rather than skipping), `doctor` checks the pinned version, and `npm run test:serve`
+  passes.
+- **Antigravity plugin shell**: validated on Windows with `agy plugin validate ./` (0 errors, 2 expected
+  multi-host warnings for `.mcp.json` and `hooks/hooks.json`; discovered 2 skills, 1 hook, and 2 MCP servers) and
+  installed locally into `~/.gemini/config/plugins/dsh-sw-cad`; `scripts/antigravity-preflight.mjs` emits valid
+  `injectSteps` JSON with exit `0`, and `node test/antigravity-plugin.test.mjs` passes.
+
 ## When something goes wrong
 
 | Symptom | What it usually is |
 |---|---|
+| `agy plugin install ./` fails with `rename ... Access is denied` on Windows | A running Antigravity instance or `.git`/`node_modules` directory handles blocked renaming the staging folder; install from an extracted `npm pack` folder or close Antigravity briefly during install |
 | Tools do nothing, no error | CAD not running, or running as a different user / integrity level than the agent |
 | AutoCAD tools hang, then mention a modal dialog | A dialog is open in AutoCAD — a licence prompt, a save prompt, a recovery pane |
 | `dsh` fails to start after installing two ways | Both a plugin row and a `~/.dsh/cordis.patch.yml` entry. Keep one |
@@ -332,7 +377,10 @@ dsh-sw-cad where                               # every path the servers will use
 dsh --profile headless --dump-config           # dsh sees both rows
 python patches\apply_patches.py --check        # read-only, exit 1 when a patch drifted
 npm run test:serve                             # JSON-RPC handshake, expects 2 + 3 entry tools
-npm test                                       # dsh wiring, Codex manifest, and 6 delivery cases
+npm test                                       # dsh wiring, Codex + Antigravity manifests, and delivery cases
+node ./scripts/antigravity-preflight.mjs       # JSON injectSteps output for Antigravity SessionStart
+agy plugin validate ./                         # non-strict Antigravity manifest check (when agy is installed)
+agy plugin list                                # Antigravity sees dsh-sw-cad
 codex plugin list                              # Codex sees dsh-sw-cad@dsh-sw-cad
 codex mcp list                                 # autocad and solidworks rows
 codex mcp get autocad                          # resolved command, cwd, and timeouts
@@ -345,7 +393,8 @@ codex mcp get solidworks
 |---|---|---|
 | AutoCAD MCP server | [U-C4N/Autocad-MCP](https://github.com/U-C4N/Autocad-MCP), from PyPI, pinned to 1.6.0 | MIT |
 | SolidWorks skill + MCP server | [wzyn20051216/solidworks-automation-skill](https://github.com/wzyn20051216/solidworks-automation-skill), cloned at a pinned commit | MIT |
-| AutoCAD skill, CLI, installer, `deliver`, `patches/`, this README | this repository | MIT |
+| Delivery checker & standards table | [27painter/cad-deliver-mcp](https://github.com/27painter/cad-deliver-mcp), from PyPI, pinned to 1.0.1 | MIT |
+| AutoCAD skill, CLI, installer, `deliver` wrapper, `patches/`, this README | this repository | MIT |
 
 **One deliberate exception to "we do not touch upstream":** `patches/` carries two fixes for upstream
 defects that fail silently — a vertical linear dimension measures 0.0, and every edge's diameter and length

@@ -8,7 +8,7 @@
 
 > 别的 CAD MCP 把工具丢给 agent，**这个交给它一份能被验证的交付。**
 
-一个 dsh / Codex 插件，让 agent 真的能用 **AutoCAD 和 SolidWorks**：在 ISO 图幅上画图、建模、导出 STEP，
+一个 dsh / Codex / Antigravity 插件，让 agent 真的能用 **AutoCAD 和 SolidWorks**：在 ISO 图幅上画图、建模、导出 STEP，
 然后**把结果读回来**，告诉你站不站得住。两个 MCP 服务器、两个技能，外加一条命令 `dsh-sw-cad deliver`
 ——它把「agent 说它做完了」变成一个有据可查的判定。图要交给别人核的时候，还有第二种模式：材料、配合、
 表面处理必须取自取值表，而不是随便写。
@@ -28,7 +28,8 @@ dsh-sw-cad deliver D:\work\part-001 --require drawing,pdf
 | `autocad-mcp-pro` 技能 | 怎么驱动 AutoCAD MCP：图层纪律、ISO 7200 标题栏、真实标注实体、交付门禁 | **本仓库写的**——上游没有 AutoCAD 技能 |
 | `dsh-sw-cad` CLI | install、doctor、where、serve、**deliver**、**mode** | **本仓库写的** |
 | Codex 插件壳 | `.codex-plugin/plugin.json`、`.mcp.json`、两个按需技能、只读 `SessionStart` 预检 | **本仓库写的** |
-| `lib/standards.json` | 半交付模式判定用的取值表：配合、材料牌号、热处理、表面处理、Ra 数系 | **本仓库写的** |
+| Antigravity 插件壳 | `.antigravity-plugin/plugin.json`、`mcp_config.json`、根 `hooks.json` 与 `scripts/antigravity-preflight.mjs`（复用 `skills/` 与 `assets/icon.png`） | **本仓库写的** |
+| `deliver` 判定与取值表 | 离线核查 DXF/DWG/PDF/STEP/review 报告，以及半交付取值表（配合、材料牌号、热处理、表面处理、Ra 数系）；本仓库不再持有副本 | 上游 [27painter/cad-deliver-mcp](https://github.com/27painter/cad-deliver-mcp)，PyPI 安装，版本钉死在 `1.0.1` |
 | `patches/` | 两个上游缺陷的修复，已向上游提 PR | **本仓库写的** |
 
 上游代码不 vendor。安装器去拉 PyPI 包、按钉死的 commit 克隆技能，所以代码归属仍在上游，你拿到的是它
@@ -36,7 +37,7 @@ dsh-sw-cad deliver D:\work\part-001 --require drawing,pdf
 
 ## 安装
 
-四条路，选一条。
+五条路，选一条。
 
 **1. 作为 Codex 插件**——从仓库自带的 marketplace 安装：
 
@@ -63,7 +64,28 @@ enabled = false
 只装 AutoCAD 时，把 `autocad` 换成 `solidworks`。`codex-config.snippet.toml` 只服务非插件的
 npm 全局安装；不要和插件同时添加。
 
-**2. 作为 dsh 插件**——一条命令装完。`package.json` 声明了 `dsh.bundle.patch`，dsh 会读 `cordis.patch.yml`，
+**2. 作为 Google Antigravity 插件**——用 `agy` 从本地克隆或 GitHub 仓库安装：
+
+```powershell
+agy plugin validate ./
+agy plugin install ./        # 或：agy plugin install 27painter/dsh-sw-cad
+agy plugin list
+```
+
+Antigravity 在现有 Codex/dsh 配置旁使用独立的宿主文件（`skills/` 与 `assets/icon.png` 直接复用）：
+
+- **清单**：`.antigravity-plugin/plugin.json`（封闭 schema，不能带 Codex 的 `interface` 块）。
+- **MCP 配置**：`mcp_config.json`（**`.mcp.json` 在 Antigravity 侧无效，会被忽略**）。使用 `${PLUGIN_ROOT}`
+  并设置 `timeoutSeconds: 600` 覆盖首次自动安装上游的耗时（不要写 `type`、`startup_timeout_sec` 或
+  `tool_timeout_sec`）。
+- **钩子**：插件根目录 `hooks.json`（`SessionStart` 使用扁平数组）执行 `node ./scripts/antigravity-preflight.mjs`
+  （`timeout: 60`），输出 `{"injectSteps":[{"userMessage":"…"}]}` 并始终 exit `0`（Antigravity 对非 0 退出按 fail-open 忽略）。
+- **发现机制**：`.agents/plugins/marketplace.json` 仅供 Codex 使用，Antigravity 不读取；请用 `agy plugin install`
+  或 `.agents/plugins/<folder>/` + `plugins.json`。由于本仓库是多宿主仓库（同时含 Codex/dsh 文件），校验请用非 strict 的
+  `agy plugin validate ./`。Windows 上若 `agy plugin install ./` 因运行中的 Antigravity 占用或 `.git`/`node_modules`
+  句柄而报 `rename ... Access is denied`，可先 `npm pack` 解压出干净目录再安装（或安装时短暂关闭 Antigravity）。
+
+**3. 作为 dsh 插件**——一条命令装完。`package.json` 声明了 `dsh.bundle.patch`，dsh 会读 `cordis.patch.yml`，
 里面只插一行：本包。首次加载时插件自己解析路径、缺什么装什么，然后用绝对路径注册两个 MCP 客户端。
 装不成它会抛错并指出缺的是哪一项，而不是注册两条注定起不来的记录。
 
@@ -71,7 +93,7 @@ npm 全局安装；不要和插件同时添加。
 dsh plugin --profile web add dsh-sw-cad
 ```
 
-**3. npm 全局**——结果一样，另外把 CLI 放进 PATH：
+**4. npm 全局**——结果一样，另外把 CLI 放进 PATH：
 
 ```bash
 npm install -g dsh-sw-cad
@@ -79,7 +101,7 @@ dsh-sw-cad install
 dsh-sw-cad doctor
 ```
 
-**4. 从仓库装**——不需要 npm，也是唯一能用到 `bootstrap.ps1 -Check` 的方式。它会检查十项，只补缺的：
+**5. 从仓库装**——不需要 npm，也是唯一能用到 `bootstrap.ps1 -Check` 的方式。它会检查十项，只补缺的：
 
 ```powershell
 git clone https://github.com/27painter/dsh-sw-cad.git
@@ -89,16 +111,21 @@ cd dsh-sw-cad
 ```
 
 > [!WARNING]
-> 第 4 条也会写 `~/.dsh/cordis.patch.yml`。如果 dsh 插件也装了，那就是同一对服务器、同一个 `serverName`
+> 第 5 条也会写 `~/.dsh/cordis.patch.yml`。如果 dsh 插件也装了，那就是同一对服务器、同一个 `serverName`
 > 被注册两次，dsh 会拒绝重复，会话起不来。两条路选一条；用插件的话，让那个文件保持 `[]`。
 
-**前提**：Windows 10/11，装了 AutoCAD 和/或 SolidWorks，Python ≥ 3.11，以及 dsh 或 Codex。Codex 插件、
-dsh 插件和 npm 三条路还要 Node ≥ 20。Git 可选——git 被拦时安装器会退回 codeload zip。
+**前提**：Windows 10/11，装了 AutoCAD 和/或 SolidWorks，Python ≥ 3.11，以及 dsh、Codex 或 Antigravity。
+Codex 插件、Antigravity 插件、dsh 插件和 npm 四条路还要 Node ≥ 20。Git 可选——git 被拦时安装器会退回 codeload zip。
+
+`deliver` 的判定引擎由上游 [`cad-deliver-mcp`](https://github.com/27painter/cad-deliver-mcp)（PyPI，在
+[`lib/upstream.json`](lib/upstream.json) 钉死为 `1.0.1`）提供。`bootstrap.ps1` 与 `dsh-sw-cad install`
+会自动安装；在没有 CAD 的机器上单独使用 `deliver` 时，可执行 `pip install cad-deliver-mcp==1.0.1`
+（会自动带出 `ezdxf` 与 `PyMuPDF`）。
 
 两个上游项目自己的安装说明（手工装、或排查安装问题时看）原样留在
 [`docs/upstream-install.md`](docs/upstream-install.md)。
 
-**只装了一个 CAD 的机器**四条路都能用，差别只有注册方式。dsh 插件在注册前查 COM 注册表
+**只装了一个 CAD 的机器**五条路都能用，差别只有注册方式。dsh 插件在注册前查 COM 注册表
 （`lib/probe.py`，不会启动任何一个应用），只注册真正能工作的那一侧；`SW_CAD_DISABLE=autocad` 可以把
 这个判断变成设置项。Codex 插件的两条记录是静态的，用上面的 `config.toml` 块关掉不用的那一侧。
 
@@ -107,7 +134,7 @@ dsh 插件和 npm 三条路还要 Node ≥ 20。Git 可选——git 被拦时安
 
 ### 在任意 MCP 客户端里用
 
-不装 dsh、不装 Codex 也能用。两个都是普通的 stdio MCP 服务器，任何认 `mcpServers` 映射的客户端都能拉起它们。
+不装 dsh、Codex 或 Antigravity 也能用。两个都是普通的 stdio MCP 服务器，任何认 `mcpServers` 映射的客户端都能拉起它们。
 用 `npm install -g dsh-sw-cad` 装过的话：
 
 ```json
@@ -193,10 +220,12 @@ report   part_review_report.json  101 B
 verdict: fail  (5 failure(s), 1 warning(s))
 ```
 
-**退出码有三种，不是两种**：`0` 站得住，`1` 站不住，`2` 判不了。`2` 出现在需要读文件的能力缺失时——
-没装 ezdxf 就判不了 DXF，没装 PyMuPDF 就判不了 PDF，手头没有转换器就判不了 DWG。这种情况下 verdict 是
-`unknown`，**不是 pass**：一个跳过的检查不能算通过，否则调用方看到 `pass` 就真的不再看了。`delivery.json`
-里 `counts.blocked` 和 `blocked[]` 写明是哪一项没跑成、为什么。
+**退出码有三种，不是两种**：`0` 站得住，`1` 站不住，`2` 判不了。`2` 出现在判定包或读文件能力缺失时——
+没装 `cad-deliver-mcp`、没装 ezdxf 读不了 DXF、没装 PyMuPDF 读不了 PDF，或手头没有转换器读不了 DWG。
+这种情况下 verdict 是 `unknown`，**不是 pass**（即使缺 `cad-deliver-mcp` 本身，`lib/deliver.py` 仍会写入
+`delivery.json`，给出 `verdict: "unknown"`、`counts.blocked: 1`、`blocked[0].id: "cad_deliver.imported"`）：
+跳过的检查不能算通过，否则调用方看到 `pass` 就真的不再看了。`delivery.json` 里 `counts.blocked` 和
+`blocked[]` 写明是哪一项没跑成、为什么。
 
 **空目录算失败**——什么都没产出的任务绝不该报成功。`delivery.json`
 里每个文件带 SHA-256，所以「验的是这一版」是事实，不是靠文件名猜。
@@ -212,8 +241,10 @@ SolidWorks 技能是上游文本、本仓库不改，所以那条路要自己触
 
 ### 两种模式
 
-`normal`（默认）查文件本身。`half` 另外要求图纸上写的取值来自 `lib/standards.json`：配合（`H7/g6`）、
-材料牌号（`45`、`40Cr`、`6061`）、优先数系里的粗糙度。表外的值判失败，没有材料也没有 `Ra` 也判失败。
+`normal`（默认）查文件本身。`half` 另外要求图纸上写的取值来自上游 `cad-deliver-mcp`（PyPI，pin `1.0.1`）
+随包分发的标准取值表（本仓库不再持有副本）：配合（`H7/g6`）、材料牌号（`45`、`40Cr`、`6061`）、优先数系里
+的粗糙度。表外的值判失败，没有材料也没有 `Ra` 也判失败。`normal` 与 `half` 只是上游规则档
+`LEGACY_COMPAT` + `delivery_mode`（`normal` / `half`）的历史拼写。
 
 ```powershell
 dsh-sw-cad mode half        # 设一次，之后 deliver 自动沿用
@@ -248,11 +279,11 @@ dsh-sw-cad deliver D:\work\part-001 --profile half   # 单次覆盖
 ```
 你用自然语言说话
    │
-   ├─ dsh / Codex 按 SKILL.md 的 description 懒加载技能
+   ├─ dsh / Codex / Antigravity 按 SKILL.md 的 description 懒加载技能
    │      ├─ solidworks-automation → sw_*.py → COM → SolidWorks
    │      └─ autocad-mcp-pro       → search_tools / call_tool → MCP → AutoCAD
    │
-   └─ MCP 服务器（cordis.patch.yml / Codex 插件 .mcp.json）
+   └─ MCP 服务器（cordis.patch.yml / Codex .mcp.json / Antigravity mcp_config.json）
           ├─ autocad    上游 discovery，2 个入口工具
           └─ solidworks 上游 discovery，3 个入口工具
 ```
@@ -277,10 +308,20 @@ Codex 插件壳已经从本仓库的本地 marketplace 装进隔离的 `CODEX_HO
 `codex mcp list` 都把两条记录解析到插件缓存，`SessionStart` 用 `doctor --plugin` 完成，`npm run test:serve`
 打开两个包内入口——AutoCAD 返回 2 个工具，SolidWorks 返回 3 个。
 
+3.3.0 新增验证记录：
+- **`deliver` 解耦与 `cad-deliver-mcp==1.0.1`**：在 Windows 干净 PyPI venv（非 editable 安装）中实测通过，`deliver`
+  返回 `pass`，`test/deliver.test.mjs` 全部 12 用例通过，卸载 `cad-deliver-mcp` 后测试按预期报红（不跳过），`doctor`
+  可校验 pin 版本，且 `npm run test:serve` 通过。
+- **Antigravity 插件壳**：Windows 下实跑 `agy plugin validate ./` 0 error 通过（2 条预期多宿主告警来自 `.mcp.json` 与
+  `hooks/hooks.json`，识别出 2 skills、1 hook、2 mcpServers），并已安装至 `~/.gemini/config/plugins/dsh-sw-cad`；
+  `scripts/antigravity-preflight.mjs` 输出合法 `injectSteps` JSON 且退出码为 `0`，`node test/antigravity-plugin.test.mjs`
+  全部通过。
+
 ## 出问题的时候
 
 | 现象 | 通常是什么 |
 |---|---|
+| Windows 上 `agy plugin install ./` 报 `rename ... Access is denied` | 运行中的 Antigravity 目录监听或 `.git`/`node_modules` 句柄阻塞了临时目录重命名；先用 `npm pack` 解压出的干净目录安装，或安装时短暂关闭 Antigravity |
 | 工具什么都不干，也不报错 | CAD 没开，或和 agent 不是同一个用户 / 完整性级别 |
 | AutoCAD 工具卡住，然后提到对话框 | AutoCAD 里有弹窗——许可提示、保存提示、崩溃恢复窗 |
 | 装了两条路之后 dsh 起不来 | 插件行和 `~/.dsh/cordis.patch.yml` 各注册了一次。留一个 |
@@ -303,7 +344,10 @@ dsh-sw-cad where                               # 服务器会用到的每个路�
 dsh --profile headless --dump-config           # dsh 看见两条记录
 python patches\apply_patches.py --check        # 只读，补丁漂了退出码 1
 npm run test:serve                             # JSON-RPC 握手，应为 2 + 3 个入口工具
-npm test                                       # dsh 注册、Codex manifest、6 个交付检查用例
+npm test                                       # dsh 注册、Codex/Antigravity manifest 与交付检查用例
+node ./scripts/antigravity-preflight.mjs       # 输出 Antigravity SessionStart 所需的 injectSteps JSON
+agy plugin validate ./                         # 非 strict 校验 Antigravity 清单（已装 agy 时）
+agy plugin list                                # Antigravity 看见 dsh-sw-cad
 codex plugin list                              # Codex 看见 dsh-sw-cad@dsh-sw-cad
 codex mcp list                                 # autocad 和 solidworks 两条记录
 codex mcp get autocad                          # 解析后的命令、cwd、超时
@@ -316,7 +360,8 @@ codex mcp get solidworks
 |---|---|---|
 | AutoCAD MCP 服务器 | [U-C4N/Autocad-MCP](https://github.com/U-C4N/Autocad-MCP)，PyPI 装，钉在 1.6.0 | MIT |
 | SolidWorks 技能 + MCP 服务器 | [wzyn20051216/solidworks-automation-skill](https://github.com/wzyn20051216/solidworks-automation-skill)，按钉死的 commit 克隆 | MIT |
-| AutoCAD 技能、CLI、安装器、`deliver`、`patches/`、本 README | 本仓库 | MIT |
+| `deliver` 判定与标准取值表 | [27painter/cad-deliver-mcp](https://github.com/27painter/cad-deliver-mcp)，PyPI 装，钉在 1.0.1 | MIT |
+| AutoCAD 技能、CLI、安装器、`deliver` 壳、`patches/`、本 README | 本仓库 | MIT |
 
 **"不碰上游"有一个刻意的例外**：`patches/` 装着两个上游缺陷的修复，它们都不报错——竖向线性标注量出来是
 0.0，每条边的直径和长度都返回 null。两个都已向上游提 PR；在合并之前，`install.ps1` 会把补丁打到已安装的

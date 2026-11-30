@@ -53,7 +53,8 @@ param(
     [string]$DshProfile = "desktop",
     [switch]$Force,
     [string]$AutocadVersion = "1.6.0",
-    [string]$SkillRef = "2750ac0892fa2854a4495a296ba238a2f2baa83d"
+    [string]$SkillRef = "2750ac0892fa2854a4495a296ba238a2f2baa83d",
+    [string]$DeliverVersion = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -76,6 +77,34 @@ $Snippet     = Join-Path $PSScriptRoot "codex-config.snippet.toml"
 $PyAcad = Join-Path $VenvAcad "Scripts\python.exe"
 $PySw   = Join-Path $VenvSw   "Scripts\python.exe"
 $AcadExe = Join-Path $VenvAcad "Scripts\autocad-mcp.exe"
+
+$PinsFile = Join-Path $PSScriptRoot "lib\upstream.json"
+$PINS = $null
+if (Test-Path -LiteralPath $PinsFile) {
+    $PINS = Get-Content -LiteralPath $PinsFile -Raw | ConvertFrom-Json
+}
+if (-not $DeliverVersion) {
+    if ($PINS -and $PINS.cadDeliver -and $PINS.cadDeliver.version) {
+        $DeliverVersion = [string]$PINS.cadDeliver.version
+    }
+    else {
+        $DeliverVersion = "1.0.1"
+    }
+}
+$DeliverPackage = "cad-deliver-mcp"
+if ($PINS -and $PINS.cadDeliver -and $PINS.cadDeliver.package) {
+    $DeliverPackage = [string]$PINS.cadDeliver.package
+}
+$DeliverExtras = ""
+if ($PINS -and $PINS.cadDeliver -and $PINS.cadDeliver.extras) {
+    $DeliverExtras = [string]$PINS.cadDeliver.extras
+}
+$DeliverSpec = if ($DeliverExtras) {
+    "${DeliverPackage}[${DeliverExtras}]==${DeliverVersion}"
+}
+else {
+    "${DeliverPackage}==${DeliverVersion}"
+}
 
 function Add-Item {
     param($Group, $Name, $State, $Detail, $Repair)
@@ -217,18 +246,26 @@ function Invoke-Detect {
         }
 
         if ($deliverOk) {
-            $deliverVer = $null
+            $deliverVerRaw = $null
             try {
-                $deliverVer = (& $deliverPy -c "import cad_deliver; print(cad_deliver.__version__)" 2>$null)
+                $deliverVerRaw = (& $deliverPy -c "import cad_deliver; print(cad_deliver.__version__)" 2>$null)
             }
             catch {
-                $deliverVer = $null
+                $deliverVerRaw = $null
             }
-            if (-not $deliverVer) { $deliverVer = "(version unknown)" }
-            Add-Item "light" "cad-deliver" "OK" "v$deliverVer at $deliverPy" $null
+            $deliverVer = if ($null -ne $deliverVerRaw) { (($deliverVerRaw) -join "").Trim() } else { "" }
+            if ([string]::IsNullOrWhiteSpace($deliverVer)) {
+                Add-Item "light" "cad-deliver" "WARN" "version unknown (pinned v$DeliverVersion) at $deliverPy; fix: $deliverPy -m pip install `"$DeliverSpec`"" $null
+            }
+            elseif ($deliverVer -eq $DeliverVersion) {
+                Add-Item "light" "cad-deliver" "OK" "v$deliverVer (pinned) at $deliverPy" $null
+            }
+            else {
+                Add-Item "light" "cad-deliver" "WARN" "v$deliverVer != pinned v$DeliverVersion at $deliverPy; fix: $deliverPy -m pip install `"$DeliverSpec`"" $null
+            }
         }
         else {
-            Add-Item "light" "cad-deliver" "MISSING" "not importable in $deliverPy; fix: pip install cad-deliver-mcp" $null
+            Add-Item "light" "cad-deliver" "MISSING" "not importable in $deliverPy; fix: $deliverPy -m pip install `"$DeliverSpec`"" $null
         }
     }
 
@@ -400,13 +437,12 @@ function Repair-DeliverCore {
         Write-Host "  no interpreter to install into; fix the python check first"
         return
     }
-    Write-Host "  installing cad-deliver-mcp into $py"
-    # Not on PyPI yet, so install from the repository. Same command the error
-    # message tells a human to run by hand.
-    & $py -m pip install --quiet --disable-pip-version-check "cad-deliver-mcp"
+    Write-Host "  installing $DeliverSpec into $py"
+    # Pinned to the validated version in lib/upstream.json.
+    & $py -m pip install --quiet --disable-pip-version-check $DeliverSpec
     if ($LASTEXITCODE -ne 0) {
         Write-Host "  pip install failed; install it by hand into ${py}:"
-        Write-Host "    $py -m pip install cad-deliver-mcp"
+        Write-Host "    $py -m pip install `"$DeliverSpec`""
     }
 }
 

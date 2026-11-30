@@ -21,7 +21,23 @@ import os
 import sys
 from datetime import datetime, timezone
 
-INSTALL_COMMAND = "pip install cad-deliver-mcp"
+def _install_command() -> str:
+    """Read the pinned cad-deliver-mcp version from sibling upstream.json."""
+    upstream_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "upstream.json")
+    try:
+        with open(upstream_path, "r", encoding="utf-8") as handle:
+            pins = json.load(handle)
+        pin = pins["cadDeliver"]
+        pkg = pin["package"]
+        extras = pin.get("extras") or ""
+        ver = pin["version"]
+        spec = f"{pkg}[{extras}]=={ver}" if extras else f"{pkg}=={ver}"
+        return f"pip install {spec}"
+    except Exception:
+        return "pip install cad-deliver-mcp"
+
+
+INSTALL_COMMAND = _install_command()
 
 
 def _report_path(argv: list[str]) -> str:

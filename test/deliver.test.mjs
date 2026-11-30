@@ -14,24 +14,38 @@ import { fileURLToPath } from "node:url";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SCRIPT = path.join(HERE, "..", "lib", "deliver.py");
 
+function probePython(candidate) {
+  const probe = spawnSync(candidate, ["-c", "import sys; print(sys.version_info[0])"], { encoding: "utf8" });
+  return probe.status === 0 && probe.stdout.trim() === "3";
+}
+
 function python() {
+  if (process.env.DSH_SW_CAD_PYTHON) {
+    if (probePython(process.env.DSH_SW_CAD_PYTHON)) {
+      return process.env.DSH_SW_CAD_PYTHON;
+    }
+    console.error(`FAIL: DSH_SW_CAD_PYTHON=${process.env.DSH_SW_CAD_PYTHON} is not a runnable Python 3 interpreter`);
+    process.exit(1);
+  }
   const candidates = [
-    process.env.DSH_SW_CAD_PYTHON,
     "D:/cad-agents/venv-solidworks/Scripts/python.exe",
     process.env.PYTHON,
     "python",
     "py",
   ].filter(Boolean);
   for (const candidate of candidates) {
-    const probe = spawnSync(candidate, ["-c", "import sys; print(sys.version_info[0])"], { encoding: "utf8" });
-    if (probe.status === 0 && probe.stdout.trim() === "3") return candidate;
+    if (probePython(candidate)) return candidate;
   }
   return null;
 }
 
 const PY = python();
 if (!PY) {
-  console.log("deliver: no python3 on PATH, skipping");
+  if (process.env.CI) {
+    console.error("FAIL: no python3 interpreter found in CI; set DSH_SW_CAD_PYTHON or install Python 3");
+    process.exit(1);
+  }
+  console.log("SKIP: no python3 interpreter found");
   process.exit(0);
 }
 
@@ -144,7 +158,7 @@ assert.equal(flatRun.code, 1, "a STEP with no extent must fail");
 const flatIds = flatRun.report.files.flatMap((file) => file.checks.filter((c) => !c.ok).map((c) => c.id));
 assert.ok(flatIds.includes("step.bbox"), `expected step.bbox in ${flatIds}`);
 
-// 6. Half-delivery: the values on the drawing must come from lib/standards.json.
+// 6. Half-delivery: the values on the drawing must come from the standards table shipped with cad-deliver-mcp.
 //    Needs ezdxf to build the DXF; skipped when the interpreter does not have it.
 const BUILD = String.raw`
 import sys, os, ezdxf
@@ -176,6 +190,9 @@ fs.mkdirSync(halfBadDir, { recursive: true });
 const builtOk = spawnSync(PY, ["-c", BUILD, halfOkDir, "ok"], { encoding: "utf8" });
 const builtBad = spawnSync(PY, ["-c", BUILD, halfBadDir, "bad"], { encoding: "utf8" });
 if (builtOk.status !== 0 || builtBad.status !== 0) {
+  if (process.env.CI) {
+    assert.fail(`ezdxf must be available in CI to run half-delivery cases:\n${builtOk.stderr}\n${builtBad.stderr}`);
+  }
   console.log("deliver: ezdxf not available here, half-delivery cases skipped");
 } else {
   const halfOk = deliver(halfOkDir, ["--profile", "half"]);
@@ -361,6 +378,9 @@ if (fs.existsSync(stubSource)) {
   );
   console.log(`dwg converted   -> ${dwgReport.verdict}`);
 } else {
+  if (process.env.CI) {
+    assert.fail(`ezdxf must be available in CI to build the stub DXF:\n${stubBuilt.stderr}`);
+  }
   console.log("dwg converted   -> skipped (ezdxf not available to build the stub DXF)");
 }
 

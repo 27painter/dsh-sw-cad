@@ -27,10 +27,12 @@ jobs:
           node --check lib/index.js
           node --check lib/paths.mjs
           node --check bin/dsh-sw-cad.mjs
+          node --check scripts/antigravity-preflight.mjs
 
       - name: Compile the Python
         run: |
           python -m py_compile lib/probe.py
+          python -m py_compile lib/deliver.py
 
       - name: Resolve paths without a CAD install
         run: node bin/dsh-sw-cad.mjs where
@@ -48,3 +50,32 @@ jobs:
       # a green run that verified nothing.
       - name: Plugin registration logic
         run: node test/plugin.test.mjs
+
+      - name: Install pinned cad-deliver-mcp
+        run: |
+          # Installs cad-deliver-mcp==1.0.1 from lib/upstream.json.
+          $pins = Get-Content -Raw lib/upstream.json | ConvertFrom-Json
+          $pkg = $pins.cadDeliver.package
+          $extras = $pins.cadDeliver.extras
+          $ver = $pins.cadDeliver.version
+          $spec = if ($extras) { "${pkg}[${extras}]==${ver}" } else { "${pkg}==${ver}" }
+          python -m pip install --disable-pip-version-check $spec
+          $py = (python -c "import sys; print(sys.executable)").Trim()
+          "DSH_SW_CAD_PYTHON=$py" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      # Without the install above (and DSH_SW_CAD_PYTHON) the test would fail on
+      # import or skip locally; in CI a missing interpreter must fail.
+      - name: Delivery contract tests
+        run: node test/deliver.test.mjs
+
+      - name: Antigravity plugin static checks
+        run: node test/antigravity-plugin.test.mjs
+
+      - name: Validate the Antigravity manifest (when agy is available)
+        run: |
+          # Non-strict on purpose: multi-host repo also ships .codex-plugin/ and .mcp.json.
+          if (Get-Command agy -ErrorAction SilentlyContinue) {
+            agy plugin validate ./
+          } else {
+            Write-Host "SKIP: agy CLI not installed on runner"
+          }

@@ -1,6 +1,6 @@
 {
   "name": "dsh-sw-cad",
-  "version": "2.3.0",
+  "version": "3.3.0",
   "description": "Drives the installed AutoCAD and SolidWorks desktop apps from dsh or Codex: two on-demand skills plus two MCP servers, both using their upstream's own tool discovery (2 and 3 entry tools instead of 242 and 66).",
   "type": "module",
   "license": "MIT",
@@ -39,10 +39,14 @@
   },
   "files": [
     ".agents/",
+    ".antigravity-plugin/",
     ".codex-plugin/",
     ".mcp.json",
+    "mcp_config.json",
+    "hooks.json",
     "bin/",
     "lib/",
+    "scripts/",
     "skills/",
     "docs/",
     "assets/",
@@ -76,7 +80,7 @@
   },
   "scripts": {
     "check": "node bin/dsh-sw-cad.mjs doctor",
-    "test": "node test/plugin.test.mjs && node test/deliver.test.mjs && node test/codex-plugin.test.mjs",
+    "test": "node test/plugin.test.mjs && node test/deliver.test.mjs && node test/codex-plugin.test.mjs && node test/antigravity-plugin.test.mjs",
     "test:serve": "node test/serve-handshake.mjs autocad && node test/serve-handshake.mjs solidworks",
     "deliver": "node bin/dsh-sw-cad.mjs deliver"
   }

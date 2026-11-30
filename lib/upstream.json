@@ -10,5 +10,11 @@
     "repo": "https://github.com/wzyn20051216/solidworks-automation-skill",
     "commit": "2750ac0892fa2854a4495a296ba238a2f2baa83d",
     "validated": "2026-10-29"
+  },
+  "cadDeliver": {
+    "package": "cad-deliver-mcp",
+    "extras": "",
+    "version": "1.0.1",
+    "validated": "2026-11-30"
   }
 }

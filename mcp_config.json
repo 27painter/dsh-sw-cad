@@ -1,0 +1,30 @@
+{
+  "mcpServers": {
+    "autocad": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/bin/dsh-sw-cad.mjs",
+        "serve",
+        "autocad"
+      ],
+      "cwd": "${PLUGIN_ROOT}",
+      "env": {
+        "DSH_SW_CAD_CODEX_PLUGIN": "1"
+      },
+      "timeoutSeconds": 600
+    },
+    "solidworks": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/bin/dsh-sw-cad.mjs",
+        "serve",
+        "solidworks"
+      ],
+      "cwd": "${PLUGIN_ROOT}",
+      "env": {
+        "DSH_SW_CAD_CODEX_PLUGIN": "1"
+      },
+      "timeoutSeconds": 600
+    }
+  }
+}

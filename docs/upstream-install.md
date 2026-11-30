@@ -61,9 +61,15 @@ Without it the client carries all 66 tool schemas — 23,411 tokens — in every
 so nothing has to be on PATH. Codex reads
 `~/.codex/config.toml` — append `codex-config.snippet.toml`, or use upstream's own registrar
 (`mcp-server\register_codex_mcp.ps1 -Python <venv python> -InstallDependencies`). The Codex snippet does
-contain absolute paths, so adjust those to your `-BaseDir`.
+contain absolute paths, so adjust those to your `-BaseDir`. Antigravity reads `mcp_config.json` (at the plugin
+root, `~/.gemini/config/mcp_config.json`, or `<workspace>/.agents/mcp_config.json`) and ignores `.mcp.json`; the
+bundled `mcp_config.json` expands `${PLUGIN_ROOT}` and sets `timeoutSeconds: 600` (do not use Codex keys such as
+`type`, `startup_timeout_sec`, or `tool_timeout_sec`). Install the Antigravity plugin via `agy plugin install ./`
+or `.agents/plugins/<folder>/` + `plugins.json` (`.agents/plugins/marketplace.json` is Codex-only).
 
-**Make the skills visible.** Both clients only scan their own skills directory:
+**Make the skills visible.** Antigravity plugins auto-load bundled `skills/<name>/SKILL.md` with no manual
+junctions needed (standalone skills live in `.agents/skills/` or `~/.gemini/config/skills/`). dsh and Codex scan
+their own skills directories:
 
 ```powershell
 # dsh: one junction for the whole skills folder (matches what install.ps1 does)

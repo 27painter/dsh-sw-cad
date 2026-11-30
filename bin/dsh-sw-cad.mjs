@@ -28,6 +28,13 @@ import {
 
 const PINS = JSON.parse(fs.readFileSync(path.join(PKG_ROOT, "lib", "upstream.json"), "utf8"));
 
+function deliverPinSpec() {
+  const pin = PINS.cadDeliver;
+  return pin.extras
+    ? `${pin.package}[${pin.extras}]==${pin.version}`
+    : `${pin.package}==${pin.version}`;
+}
+
 const HELP = `dsh-sw-cad ${PKG.version}
 
   serve <autocad|solidworks>   run one MCP server over stdio (called by dsh)
@@ -76,6 +83,7 @@ function runInstaller(layout, { check, force, dshPatch = false, skipCodex = fals
     "-Python", layout.python,
     "-AutocadVersion", PINS.autocadMcp.version,
     "-SkillRef", PINS.solidworksSkill.commit,
+    "-DeliverVersion", PINS.cadDeliver.version,
   ];
   if (check) args.push("-Check");
   if (force) args.push("-Force");
@@ -205,7 +213,9 @@ function cmdDoctor(argv) {
   const soft = argv.includes("--soft");
   log(`package  ${PKG_ROOT} (v${PKG.version})`);
   log(`install  ${pluginMode ? "Codex plugin" : "manual / dsh"}`);
-  log(`pinned   autocad-mcp-pro ${PINS.autocadMcp.version}, solidworks skill ${PINS.solidworksSkill.commit.slice(0, 12)}`);
+  log(
+    `pinned   autocad-mcp-pro ${PINS.autocadMcp.version}, solidworks skill ${PINS.solidworksSkill.commit.slice(0, 12)}, cad-deliver-mcp ${PINS.cadDeliver.version}`,
+  );
 
   // Which sides actually have a CAD application to drive. Only these get
   // registered; a side with no COM server registered is skipped on purpose.
@@ -226,12 +236,41 @@ function cmdDoctor(argv) {
       log(`cad apps  probe failed`);
     }
   }
+  const deliverPy =
+    [layout.pySw, layout.pyAcad, layout.python].find((c) => c && exists(c)) ||
+    layout.python ||
+    "python";
+  const deliverPin = PINS.cadDeliver.version;
+  const deliverSpec = deliverPinSpec();
+  const dr = spawnSync(
+    deliverPy,
+    ["-c", "import cad_deliver; print(cad_deliver.__version__)"],
+    { encoding: "utf8", timeout: 10000 },
+  );
+  let deliverMismatch = false;
+  if (dr.status === 0) {
+    const installed = (dr.stdout || "").trim();
+    if (installed === deliverPin) {
+      log(`cad-deliver v${installed} (pinned)`);
+    } else {
+      deliverMismatch = true;
+      log(
+        `WARN cad-deliver v${installed || "(unknown)"} != pinned v${deliverPin}; fix: ${deliverPy} -m pip install "${deliverSpec}"`,
+      );
+    }
+  } else {
+    deliverMismatch = true;
+    log(
+      `MISSING cad-deliver (pinned v${deliverPin}); fix: ${deliverPy} -m pip install "${deliverSpec}"`,
+    );
+  }
   log(`config   ${exists(CONFIG_FILE) ? CONFIG_FILE : "(none yet)"}`);
   const res = runInstaller(layout, { check: true, force: false, skipCodex: pluginMode });
-  if (res.status !== 0 && soft) {
+  const ok = res.status === 0 && !deliverMismatch;
+  if (!ok && soft) {
     log("preflight found missing pieces; the first CAD request will install them.");
   }
-  process.exit(res.status === 0 || soft ? 0 : 1);
+  process.exit(ok || soft ? 0 : 1);
 }
 
 // The delivery check. Both CAD routes end here: whatever the skills produced,
@@ -269,7 +308,9 @@ function cmdMode(argv) {
   writeConfig({ ...cfg, profile: wanted });
   log(`delivery profile: ${wanted}`);
   if (wanted === "half") {
-    log("values on the drawing must come from lib/standards.json; 审签 and 尺寸链闭合 are still not checked");
+    log(
+      `values on the drawing must come from the standards table shipped with cad-deliver-mcp (${PINS.cadDeliver.version}); 审签 and 尺寸链闭合 are still not checked`,
+    );
   }
 }
 
