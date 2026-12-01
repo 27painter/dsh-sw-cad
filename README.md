@@ -83,8 +83,9 @@ Antigravity uses its own files beside the Codex/dsh configuration (`skills/` and
   `timeoutSeconds: 600` for the first-use upstream install (do not add `type`, `startup_timeout_sec`, or
   `tool_timeout_sec`).
 - **Hook**: root `hooks.json` (flat `SessionStart` array) runs `node ./scripts/antigravity-preflight.mjs`
-  (`timeout: 60`), prints `{"injectSteps":[{"userMessage":"…"}]}`, and always exits `0` because Antigravity
-  treats non-zero hook exits as fail-open.
+  (`timeout: 60`), stays silent (`{"injectSteps":[]}`) when everything is in place, reports missing or
+  mismatched pieces via `{"injectSteps":[{"systemMessage":{"systemMessage":"…"}}]}`, and always exits `0`
+  because Antigravity treats non-zero hook exits as fail-open.
 - **Discovery**: `.agents/plugins/marketplace.json` is Codex-only and is not read by Antigravity; use
   `agy plugin install` or `.agents/plugins/<folder>/` with `plugins.json`. Use non-strict `agy plugin validate ./`
   since this multi-host repository also ships Codex and dsh manifests. On Windows, if `agy plugin install ./` hits

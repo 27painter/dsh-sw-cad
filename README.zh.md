@@ -81,7 +81,8 @@ Antigravity 在现有 Codex/dsh 配置旁使用独立的宿主文件（`skills/`
   并设置 `timeoutSeconds: 600` 覆盖首次自动安装上游的耗时（不要写 `type`、`startup_timeout_sec` 或
   `tool_timeout_sec`）。
 - **钩子**：插件根目录 `hooks.json`（`SessionStart` 使用扁平数组）执行 `node ./scripts/antigravity-preflight.mjs`
-  （`timeout: 60`），输出 `{"injectSteps":[{"userMessage":"…"}]}` 并始终 exit `0`（Antigravity 对非 0 退出按 fail-open 忽略）。
+  （`timeout: 60`），环境正常时保持静默（输出 `{"injectSteps":[]}`），仅在缺件或版本不匹配时通过
+  `{"injectSteps":[{"systemMessage":{"systemMessage":"…"}}]}` 上报，并始终 exit `0`（Antigravity 对非 0 退出按 fail-open 忽略）。
 - **发现机制**：`.agents/plugins/marketplace.json` 仅供 Codex 使用，Antigravity 不读取；请用 `agy plugin install`
   或 `.agents/plugins/<folder>/` + `plugins.json`。由于本仓库是多宿主仓库（同时含 Codex/dsh 文件），校验请用非 strict 的
   `agy plugin validate ./`。Windows 上若 `agy plugin install ./` 因运行中的 Antigravity 占用或 `.git`/`node_modules`

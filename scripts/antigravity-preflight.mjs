@@ -1,19 +1,28 @@
 import { spawnSync } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cli = path.resolve(here, "..", "bin", "dsh-sw-cad.mjs");
 
-function buildSummary() {
-  const res = spawnSync(process.execPath, [cli, "doctor", "--plugin", "--soft"], {
-    encoding: "utf8",
-    timeout: 50000,
-    stdio: ["ignore", "pipe", "pipe"],
-  });
+function sameFile(a, b) {
+  const norm = (p) => {
+    let resolved = path.resolve(p);
+    try {
+      resolved = fs.realpathSync(resolved);
+    } catch {}
+    return process.platform === "win32" ? resolved.toLowerCase() : resolved;
+  };
+  return norm(a) === norm(b);
+}
 
+export function formatPreflightResult(res) {
   if (res.error) {
-    return `[dsh-sw-cad] preflight check could not run: ${res.error.message}`;
+    return {
+      ok: false,
+      summary: `[dsh-sw-cad] preflight check could not run: ${res.error.message}`,
+    };
   }
 
   const stderrLines = (res.stderr || "")
@@ -31,21 +40,72 @@ function buildSummary() {
         line.startsWith("Would fix:"),
     );
 
+  const hasProblemLine =
+    stderrLines.some((line) => /^\[dsh-sw-cad\]\s+(WARN|MISSING)\b/.test(line)) ||
+    stdoutLines.some(
+      (line) => /^\[(MISSING|WARN)\b/.test(line) || line.startsWith("Would fix:"),
+    );
+
+  if (res.status === 0 && !hasProblemLine) {
+    return { ok: true, summary: "" };
+  }
+
   const combined = [...stderrLines, ...stdoutLines];
   if (combined.length > 0) {
-    return combined.join("\n");
+    if (!combined.some((line) => line.includes("preflight found missing pieces"))) {
+      combined.push(
+        "[dsh-sw-cad] preflight found missing pieces; the first CAD request will install them.",
+      );
+    }
+    return { ok: false, summary: combined.join("\n") };
   }
 
   const fallback = `${res.stderr || ""}\n${res.stdout || ""}`.trim();
-  return fallback || `[dsh-sw-cad] preflight completed (exit ${res.status ?? 0}).`;
+  return {
+    ok: false,
+    summary: fallback || `[dsh-sw-cad] preflight failed (exit ${res.status ?? 1}).`,
+  };
 }
 
-let userMessage;
-try {
-  userMessage = buildSummary();
-} catch (err) {
-  userMessage = `[dsh-sw-cad] preflight error: ${err instanceof Error ? err.message : String(err)}`;
+export function buildHookPayload(res) {
+  const { ok, summary } = formatPreflightResult(res);
+  if (ok) {
+    return { injectSteps: [] };
+  }
+  return {
+    injectSteps: [
+      {
+        systemMessage: {
+          systemMessage: summary,
+        },
+      },
+    ],
+  };
 }
 
-process.stdout.write(`${JSON.stringify({ injectSteps: [{ userMessage }] })}\n`);
-process.exit(0);
+function runPreflight() {
+  return spawnSync(process.execPath, [cli, "doctor", "--plugin"], {
+    encoding: "utf8",
+    timeout: 50000,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+}
+
+if (process.argv[1] && sameFile(process.argv[1], fileURLToPath(import.meta.url))) {
+  let payload;
+  try {
+    payload = buildHookPayload(runPreflight());
+  } catch (err) {
+    payload = {
+      injectSteps: [
+        {
+          systemMessage: {
+            systemMessage: `[dsh-sw-cad] preflight error: ${err instanceof Error ? err.message : String(err)}`,
+          },
+        },
+      ],
+    };
+  }
+  process.stdout.write(`${JSON.stringify(payload)}\n`);
+  process.exit(0);
+}

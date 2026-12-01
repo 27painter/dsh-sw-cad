@@ -1,9 +1,11 @@
 // Static checks for the Antigravity plugin shell. The MCP runtime itself is
 // covered by the existing plugin and delivery tests.
 import assert from "node:assert";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, "..");
@@ -132,6 +134,95 @@ for (const relPath of [
   "assets/icon.png",
 ]) {
   assert.ok(fs.existsSync(path.join(root, relPath)), `missing Antigravity plugin file: ${relPath}`);
+}
+
+const preflight = await import(
+  pathToFileURL(path.join(root, "scripts", "antigravity-preflight.mjs")).href
+);
+
+function assertSystemMessageStep(step) {
+  assert.ok(step && typeof step === "object", "injected step must be an object");
+  assert.ok(!("userMessage" in step), "SessionStart hook must never inject a userMessage");
+  assert.ok(
+    step.systemMessage && typeof step.systemMessage === "object",
+    "systemMessage step must be a nested object",
+  );
+  assert.equal(typeof step.systemMessage.systemMessage, "string");
+  assert.ok(
+    step.systemMessage.systemMessage.trim().length > 0,
+    "systemMessage text must be non-empty",
+  );
+}
+
+const healthy = preflight.buildHookPayload({
+  status: 0,
+  stderr: [
+    "[dsh-sw-cad] package  C:\\plugin (v3.3.0)",
+    "[dsh-sw-cad] install  Codex plugin",
+    "[dsh-sw-cad] cad-deliver v1.0.1 (pinned)",
+  ].join("\n"),
+  stdout: [
+    "  [OK     ] python                 3.12 at C:\\Python312\\python.exe",
+    "  [OK     ] autocad-mcp-pro        v1.6.0",
+    "Everything is in place.",
+  ].join("\n"),
+});
+assert.deepEqual(healthy, { injectSteps: [] }, "healthy preflight must stay silent");
+
+const missingPiece = preflight.buildHookPayload({
+  status: 1,
+  stderr: "[dsh-sw-cad] package  C:\\plugin (v3.3.0)\n[dsh-sw-cad] cad-deliver v1.0.1 (pinned)",
+  stdout: [
+    "  [MISSING] venv-autocad           D:\\cad-agents\\venv-autocad",
+    "Would fix: venv-autocad",
+  ].join("\n"),
+});
+assert.equal(missingPiece.injectSteps.length, 1);
+assertSystemMessageStep(missingPiece.injectSteps[0]);
+assert.match(missingPiece.injectSteps[0].systemMessage.systemMessage, /\[MISSING\] venv-autocad/);
+assert.match(missingPiece.injectSteps[0].systemMessage.systemMessage, /preflight found missing pieces/);
+
+const warned = preflight.buildHookPayload({
+  status: 0,
+  stderr: "[dsh-sw-cad] WARN cad-deliver v1.0.0 != pinned v1.0.1",
+  stdout: "  [WARN   ] cad-deliver            v1.0.0 != pinned v1.0.1",
+});
+assert.equal(warned.injectSteps.length, 1);
+assertSystemMessageStep(warned.injectSteps[0]);
+assert.match(warned.injectSteps[0].systemMessage.systemMessage, /WARN cad-deliver/);
+
+const errored = preflight.buildHookPayload({
+  error: new Error("ENOENT"),
+});
+assert.equal(errored.injectSteps.length, 1);
+assertSystemMessageStep(errored.injectSteps[0]);
+assert.match(errored.injectSteps[0].systemMessage.systemMessage, /ENOENT/);
+
+function runPreflightSubprocess(extraEnv = {}) {
+  const res = spawnSync(process.execPath, ["./scripts/antigravity-preflight.mjs"], {
+    cwd: root,
+    env: { ...process.env, ...extraEnv },
+    encoding: "utf8",
+    timeout: 55000,
+  });
+  assert.equal(res.status, 0, `antigravity-preflight.mjs must always exit 0, stderr=${res.stderr}`);
+  const parsed = JSON.parse(res.stdout);
+  assert.ok(Array.isArray(parsed.injectSteps), "injectSteps must be an array");
+  for (const step of parsed.injectSteps) {
+    assertSystemMessageStep(step);
+  }
+  return parsed;
+}
+
+runPreflightSubprocess();
+
+const tmpEmptyDir = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-sw-cad-preflight-"));
+try {
+  const missingEnvPayload = runPreflightSubprocess({ SW_CAD_BASE: tmpEmptyDir });
+  assert.equal(missingEnvPayload.injectSteps.length, 1);
+  assertSystemMessageStep(missingEnvPayload.injectSteps[0]);
+} finally {
+  fs.rmSync(tmpEmptyDir, { recursive: true, force: true });
 }
 
 console.log("Antigravity plugin manifest, mcp_config, hooks, skills, and package files look consistent");
