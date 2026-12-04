@@ -48,10 +48,66 @@ param(
     # Pinned upstream versions. Defaults match lib/upstream.json, which is the
     # pair this bundle was validated against; changing them is deliberate.
     [string]$AutocadVersion = "1.6.0",
-    [string]$SkillRef = "2750ac0892fa2854a4495a296ba238a2f2baa83d"
+    [string]$SkillRef = "2750ac0892fa2854a4495a296ba238a2f2baa83d",
+    [string]$SkillZipSha256 = "ad59059e30ce38472ff1609e25dc0aa2becf8b8afd441fd1db9a0d4baae94abf",
+    [string]$DeliverVersion = "1.0.1"
 )
 
 $ErrorActionPreference = "Stop"
+
+if (-not $PSBoundParameters.ContainsKey("BaseDir") -and -not (Test-Path -LiteralPath "D:\")) {
+    $BaseDir = Join-Path $env:USERPROFILE "cad-agents"
+    foreach ($drv in @("D:\", "E:\", "F:\")) {
+        if (Test-Path -LiteralPath $drv) { $BaseDir = Join-Path $drv "cad-agents"; break }
+    }
+}
+if (-not $PSBoundParameters.ContainsKey("WorkDir") -and -not (Test-Path -LiteralPath "D:\")) {
+    $WorkDir = Join-Path $env:USERPROFILE "AutoCad"
+    foreach ($drv in @("D:\", "E:\", "F:\")) {
+        if (Test-Path -LiteralPath $drv) { $WorkDir = Join-Path $drv "AutoCad"; break }
+    }
+}
+
+$PinsFile = Join-Path $PSScriptRoot "lib\upstream.json"
+$PINS = $null
+if (Test-Path -LiteralPath $PinsFile) {
+    $PINS = Get-Content -LiteralPath $PinsFile -Raw | ConvertFrom-Json
+}
+if (-not $PSBoundParameters.ContainsKey("AutocadVersion") -and $PINS -and $PINS.autocadMcp -and $PINS.autocadMcp.version) {
+    $AutocadVersion = [string]$PINS.autocadMcp.version
+}
+if (-not $PSBoundParameters.ContainsKey("SkillRef") -and $PINS -and $PINS.solidworksSkill -and $PINS.solidworksSkill.commit) {
+    $SkillRef = [string]$PINS.solidworksSkill.commit
+}
+if (-not $PSBoundParameters.ContainsKey("SkillZipSha256")) {
+    if ($PINS -and $PINS.solidworksSkill -and ([string]$PINS.solidworksSkill.commit -eq $SkillRef) -and $PINS.solidworksSkill.zipSha256) {
+        $SkillZipSha256 = [string]$PINS.solidworksSkill.zipSha256
+    }
+    elseif ($PSBoundParameters.ContainsKey("SkillRef") -and $PINS -and $PINS.solidworksSkill -and ([string]$PINS.solidworksSkill.commit -ne $SkillRef)) {
+        $SkillZipSha256 = ""
+    }
+}
+if (-not $PSBoundParameters.ContainsKey("DeliverVersion") -and $PINS -and $PINS.cadDeliver -and $PINS.cadDeliver.version) {
+    $DeliverVersion = [string]$PINS.cadDeliver.version
+}
+$SkillRepoUrl = "https://github.com/wzyn20051216/solidworks-automation-skill"
+if ($PINS -and $PINS.solidworksSkill -and $PINS.solidworksSkill.repo) {
+    $SkillRepoUrl = [string]$PINS.solidworksSkill.repo
+}
+$DeliverPackage = "cad-deliver-mcp"
+if ($PINS -and $PINS.cadDeliver -and $PINS.cadDeliver.package) {
+    $DeliverPackage = [string]$PINS.cadDeliver.package
+}
+$DeliverExtras = ""
+if ($PINS -and $PINS.cadDeliver -and $PINS.cadDeliver.extras) {
+    $DeliverExtras = [string]$PINS.cadDeliver.extras
+}
+$DeliverSpec = if ($DeliverExtras) {
+    "${DeliverPackage}[${DeliverExtras}]==${DeliverVersion}"
+}
+else {
+    "${DeliverPackage}==${DeliverVersion}"
+}
 
 # ---- everything heavy lives on the data drive ----
 $VenvAcad  = Join-Path $BaseDir "venv-autocad"
@@ -60,9 +116,10 @@ $SkillsDir = Join-Path $BaseDir "dsh-skills"                    # physical locat
 $SkillDest = Join-Path $SkillsDir "solidworks-automation"       # dir name == frontmatter name
 $SkillRepo = "https://github.com/wzyn20051216/solidworks-automation-skill.git"
 $SkillZip  = "https://codeload.github.com/wzyn20051216/solidworks-automation-skill/zip/$SkillRef"
-$Junction  = Join-Path $env:USERPROFILE ".dsh\skills"          # logical path dsh scans
-$DshHome   = Join-Path $env:USERPROFILE ".dsh"
+$DshHome   = if ($env:DSH_HOME) { $env:DSH_HOME } else { Join-Path $env:USERPROFILE ".dsh" }
+$Junction  = Join-Path $DshHome "skills"          # logical path dsh scans
 $SwServer  = Join-Path $SkillDest "mcp-server\server.py"
+$SkillPinFile = Join-Path $SkillDest ".pin.json"
 
 function Say($msg) { Write-Host "==> $msg" }
 
@@ -112,7 +169,21 @@ else {
 
 # ---------- 5. SolidWorks skill (pinned) ----------
 Say "[5/7] Fetching SolidWorks skill at $SkillRef ..."
-if ((Test-Path -LiteralPath $SkillDest) -and $Force) { Remove-Item -Recurse -Force -LiteralPath $SkillDest }
+$skillMatchesPin = $false
+if ((Test-Path -LiteralPath $SwServer) -and (Test-Path -LiteralPath (Join-Path $SkillDest "SKILL.md")) -and (Test-Path -LiteralPath $SkillPinFile)) {
+    try {
+        $existingPin = Get-Content -LiteralPath $SkillPinFile -Raw | ConvertFrom-Json
+        if ($existingPin -and ([string]$existingPin.commit -eq $SkillRef)) {
+            $skillMatchesPin = $true
+        }
+    }
+    catch {
+        $skillMatchesPin = $false
+    }
+}
+if ((Test-Path -LiteralPath $SkillDest) -and ($Force -or -not $skillMatchesPin)) {
+    Remove-Item -Recurse -Force -LiteralPath $SkillDest
+}
 if (-not (Test-Path -LiteralPath $SkillDest)) {
     # Always the archive of the pinned ref: no git needed, and the result is the
     # same commit on every machine. A branch name works too (GitHub redirects).
@@ -126,6 +197,15 @@ if (-not (Test-Path -LiteralPath $SkillDest)) {
     else {
         Invoke-WebRequest -Uri $SkillZip -OutFile $tmp -UseBasicParsing
     }
+    if ($SkillZipSha256) {
+        $actualHash = (Get-FileHash -LiteralPath $tmp -Algorithm SHA256).Hash.ToLowerInvariant()
+        $expectedHash = $SkillZipSha256.Trim().ToLowerInvariant()
+        if ($actualHash -ne $expectedHash) {
+            Remove-Item -Force -LiteralPath $tmp -ErrorAction SilentlyContinue
+            throw "skill archive SHA-256 mismatch for ${SkillRef}: got $actualHash, expected $expectedHash"
+        }
+        Write-Host "    SHA-256 verified ($($actualHash.Substring(0, 12))...)"
+    }
     if (Test-Path $expand) { Remove-Item -Recurse -Force $expand }
     Expand-Archive -Path $tmp -Destination $expand -Force
     $inner = Get-ChildItem -LiteralPath $expand -Directory | Select-Object -First 1
@@ -133,10 +213,17 @@ if (-not (Test-Path -LiteralPath $SkillDest)) {
     Move-Item -LiteralPath $inner.FullName -Destination $SkillDest
     Remove-Item -Recurse -Force $expand
     Remove-Item -Force $tmp
+    $pinRecord = [ordered]@{
+        repo        = $SkillRepoUrl
+        commit      = $SkillRef
+        installedAt = (Get-Date).ToUniversalTime().ToString("o")
+    }
+    $pinJson = ($pinRecord | ConvertTo-Json) + "`n"
+    [System.IO.File]::WriteAllText($SkillPinFile, $pinJson, (New-Object System.Text.UTF8Encoding($false)))
     Write-Host "    extracted to $SkillDest"
 }
 else {
-    Write-Host "    skill already present, skipping (use -Force to re-fetch)"
+    Write-Host "    skill already present at pinned commit, skipping (use -Force to re-fetch)"
 }
 
 # ---------- 6. Python packages ----------
@@ -172,6 +259,12 @@ if (Test-Path -LiteralPath $patchScript) {
 else {
     Write-Host "    patches/apply_patches.py not found, skipping"
 }
+
+# ---------- 6c. delivery checker (pinned) ----------
+Say "[6c] Installing $DeliverSpec for 'dsh-sw-cad deliver'..."
+$deliverPy = if (Test-Path -LiteralPath $pySw) { $pySw } elseif (Test-Path -LiteralPath $pyAcad) { $pyAcad } else { $Python }
+& $deliverPy -m pip install --quiet --disable-pip-version-check $DeliverSpec
+if ($LASTEXITCODE -ne 0) { throw "pip install $DeliverSpec failed in $deliverPy" }
 
 # ---------- 7. register the bundle in the active dsh profile ----------
 Say "[7/7] Registering the dsh bundle in profile '$DshProfile'..."
@@ -277,13 +370,15 @@ $acadExe = Join-Path $VenvAcad "Scripts\autocad-mcp.exe"
 $swServer = $SwServer
 $skillVisible = Join-Path $Junction "solidworks-automation\SKILL.md"
 $acadSkillVisible = Join-Path $Junction "autocad-mcp-pro\SKILL.md"
-$mustExist = @($acadExe, $swServer, $skillVisible, $acadSkillVisible)
+$mustExist = @($acadExe, $swServer, $SkillPinFile, $skillVisible, $acadSkillVisible)
 if ($BundleLink) {
     $mustExist += (Join-Path $ProfileDir "node_modules\dsh-sw-cad\package.json")
 }
 foreach ($f in $mustExist) {
     if (-not (Test-Path -LiteralPath $f)) { throw "verify failed, missing: $f" }
 }
+& $deliverPy -c "import cad_deliver" *> $null
+if ($LASTEXITCODE -ne 0) { throw "verify failed: cad_deliver is not importable in $deliverPy" }
 
 Write-Host ""
 Write-Host "=================================================="

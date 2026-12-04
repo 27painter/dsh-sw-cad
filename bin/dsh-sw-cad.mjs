@@ -21,7 +21,9 @@ import {
   PKG_ROOT,
   exists,
   missingPieces,
+  pythonForDeliver,
   readConfig,
+  readSkillPin,
   resolveLayout,
   writeConfig,
 } from "../lib/paths.mjs";
@@ -38,10 +40,11 @@ function deliverPinSpec() {
 const HELP = `dsh-sw-cad ${PKG.version}
 
   serve <autocad|solidworks>   run one MCP server over stdio (called by dsh)
-  install [--base <dir>] [--work <dir>] [--python <exe>] [--force] [--with-dsh-patch]
+  install [--base <dir>] [--work <dir>] [--python <exe>] [--force] [--with-dsh-patch] [--skip-codex]
                                install the upstream AutoCAD MCP and SolidWorks
                                skill; only the missing parts are touched
-  doctor [--plugin] [--soft]   report present/missing pieces, change nothing
+  doctor [--plugin] [--host <codex|antigravity|dsh>] [--soft]
+                               report present/missing pieces, change nothing
   deliver <dir|file>... [--require drawing,pdf] [--profile normal|half] [--out delivery.json] [--json] [--quiet]
                                check what a job produced and write delivery.json;
                                exit 0 it holds up, 1 it does not, 2 could not judge
@@ -52,8 +55,14 @@ const HELP = `dsh-sw-cad ${PKG.version}
   version                      print the version
 
 Environment:
-  SW_CAD_BASE              base directory (default: first of D:/E:/F: then ~)
-  SW_CAD_NO_AUTO_INSTALL   set to 1 to stop "serve" from installing on demand
+  SW_CAD_BASE               base directory (default: first of D:/E:/F: then ~)
+  SW_CAD_NO_AUTO_INSTALL    set to 1 to stop "serve" from installing on demand
+  SW_CAD_ASSUME             comma-separated CAD sides (autocad,solidworks) to force on
+  SW_CAD_DISABLE            comma-separated CAD sides to skip in dsh plugin
+  DSH_SW_CAD_PYTHON         override Python interpreter used by tests/scripts
+  DSH_SW_CAD_DWG_CONVERTER  command template ({in}/{out}) for DWG -> DXF conversion
+  DSH_SW_CAD_HOST           doctor host label override (codex|antigravity|dsh)
+  DSH_HOME                  override ~/.dsh directory (stores sw-cad.json)
 `;
 
 function log(msg) {
@@ -85,6 +94,9 @@ function runInstaller(layout, { check, force, dshPatch = false, skipCodex = fals
     "-SkillRef", PINS.solidworksSkill.commit,
     "-DeliverVersion", PINS.cadDeliver.version,
   ];
+  if (PINS.solidworksSkill.zipSha256) {
+    args.push("-SkillZipSha256", PINS.solidworksSkill.zipSha256);
+  }
   if (check) args.push("-Check");
   if (force) args.push("-Force");
   if (skipCodex) args.push("-SkipCodex");
@@ -102,7 +114,6 @@ function cmdServe(target) {
   }
   const layout = resolveLayout();
   const missing = missingPieces(layout, target);
-  const pluginMode = process.env.DSH_SW_CAD_CODEX_PLUGIN === "1";
 
   if (missing.length && process.env.SW_CAD_NO_AUTO_INSTALL !== "1") {
     log(`${target} needs ${missing.length} missing piece(s); installing them once.`);
@@ -111,7 +122,7 @@ function cmdServe(target) {
       check: false,
       force: false,
       dshPatch: false,
-      skipCodex: pluginMode,
+      skipCodex: true,
     });
     if (res.status !== 0) {
       log("install failed; the server will not start.");
@@ -187,6 +198,7 @@ function cmdInstall(argv) {
     check: false,
     force: argv.includes("--force"),
     dshPatch: argv.includes("--with-dsh-patch"),
+    skipCodex: argv.includes("--skip-codex"),
   });
   if (res.status !== 0) {
     die(`installer exited with ${res.status}; see the output above.`);
@@ -207,12 +219,38 @@ function cmdInstall(argv) {
   log("installed without `dsh plugin add`? rerun with --with-dsh-patch.");
 }
 
+function resolveHost(argv, env = process.env) {
+  let rawHost = "";
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "--host" && i + 1 < argv.length) {
+      rawHost = argv[++i];
+    } else if (a.startsWith("--host=")) {
+      rawHost = a.slice("--host=".length);
+    }
+  }
+  const host = (rawHost || env.DSH_SW_CAD_HOST || "").trim().toLowerCase();
+  if (host === "antigravity") {
+    return { host: "antigravity", label: "Antigravity plugin", pluginMode: true };
+  }
+  if (host === "codex") {
+    return { host: "codex", label: "Codex plugin", pluginMode: true };
+  }
+  if (host === "dsh") {
+    return { host: "dsh", label: "manual / dsh", pluginMode: false };
+  }
+  if (argv.includes("--plugin") || env.DSH_SW_CAD_CODEX_PLUGIN === "1") {
+    return { host: "codex", label: "Codex plugin", pluginMode: true };
+  }
+  return { host: "dsh", label: "manual / dsh", pluginMode: false };
+}
+
 function cmdDoctor(argv) {
   const layout = resolveLayout();
-  const pluginMode = argv.includes("--plugin") || process.env.DSH_SW_CAD_CODEX_PLUGIN === "1";
+  const { label: hostLabel, pluginMode } = resolveHost(argv);
   const soft = argv.includes("--soft");
   log(`package  ${PKG_ROOT} (v${PKG.version})`);
-  log(`install  ${pluginMode ? "Codex plugin" : "manual / dsh"}`);
+  log(`install  ${hostLabel}`);
   log(
     `pinned   autocad-mcp-pro ${PINS.autocadMcp.version}, solidworks skill ${PINS.solidworksSkill.commit.slice(0, 12)}, cad-deliver-mcp ${PINS.cadDeliver.version}`,
   );
@@ -221,7 +259,7 @@ function cmdDoctor(argv) {
   // registered; a side with no COM server registered is skipped on purpose.
   const probe = path.join(PKG_ROOT, "lib", "probe.py");
   if (exists(probe)) {
-    const py = exists(layout.pySw) ? layout.pySw : layout.python;
+    const py = pythonForDeliver(layout);
     const r = spawnSync(py, [probe], { encoding: "utf8", timeout: 20000 });
     let cad = null;
     try {
@@ -236,10 +274,7 @@ function cmdDoctor(argv) {
       log(`cad apps  probe failed`);
     }
   }
-  const deliverPy =
-    [layout.pySw, layout.pyAcad, layout.python].find((c) => c && exists(c)) ||
-    layout.python ||
-    "python";
+  const deliverPy = pythonForDeliver(layout);
   const deliverPin = PINS.cadDeliver.version;
   const deliverSpec = deliverPinSpec();
   const dr = spawnSync(
@@ -264,9 +299,45 @@ function cmdDoctor(argv) {
       `MISSING cad-deliver (pinned v${deliverPin}); fix: ${deliverPy} -m pip install "${deliverSpec}"`,
     );
   }
+  const expectedCommit = PINS.solidworksSkill.commit;
+  const shortExpected = expectedCommit.slice(0, 12);
+  let skillMismatch = false;
+  if (!exists(layout.swServer) || !exists(path.join(layout.skillDir, "SKILL.md"))) {
+    skillMismatch = true;
+    log(`MISSING sw-skill (pinned ${shortExpected}); fix: dsh-sw-cad install`);
+  } else {
+    const skillPin = readSkillPin(layout);
+    if (skillPin && skillPin.commit === expectedCommit) {
+      log(`sw-skill ${shortExpected} (pinned)`);
+    } else if (skillPin && skillPin.commit) {
+      skillMismatch = true;
+      log(
+        `WARN sw-skill ${String(skillPin.commit).slice(0, 12)} != pinned ${shortExpected}; fix: dsh-sw-cad install --force`,
+      );
+    } else if (exists(path.join(layout.skillDir, ".git"))) {
+      const gr = spawnSync("git", ["-C", layout.skillDir, "rev-parse", "HEAD"], {
+        encoding: "utf8",
+        timeout: 5000,
+      });
+      const head = (gr.stdout || "").trim();
+      if (gr.status === 0 && head === expectedCommit) {
+        log(`sw-skill ${shortExpected} (pinned, git)`);
+      } else {
+        skillMismatch = true;
+        log(
+          `WARN sw-skill ${head.slice(0, 12) || "unknown"} != pinned ${shortExpected}; fix: dsh-sw-cad install --force`,
+        );
+      }
+    } else {
+      skillMismatch = true;
+      log(
+        `WARN sw-skill unverified (no .pin.json, pinned ${shortExpected}); fix: dsh-sw-cad install`,
+      );
+    }
+  }
   log(`config   ${exists(CONFIG_FILE) ? CONFIG_FILE : "(none yet)"}`);
   const res = runInstaller(layout, { check: true, force: false, skipCodex: pluginMode });
-  const ok = res.status === 0 && !deliverMismatch;
+  const ok = res.status === 0 && !deliverMismatch && !skillMismatch;
   if (!ok && soft) {
     log("preflight found missing pieces; the first CAD request will install them.");
   }
@@ -274,14 +345,14 @@ function cmdDoctor(argv) {
 }
 
 // The delivery check. Both CAD routes end here: whatever the skills produced,
-// this reads it back and decides whether it holds up. It runs the interpreter
-// the SolidWorks side already installed, because that venv is the one with
-// ezdxf and PyMuPDF in it.
+// this reads it back and decides whether it holds up. It uses
+// pythonForDeliver(layout) (venv-solidworks -> venv-autocad -> python) so
+// doctor and deliver always pick the same interpreter.
 function cmdDeliver(argv) {
   const script = path.join(PKG_ROOT, "lib", "deliver.py");
   if (!exists(script)) die(`deliver.py is missing from the package at ${script}`);
   const layout = resolveLayout();
-  const python = [layout.pySw, layout.python].find((candidate) => candidate && exists(candidate)) || "python";
+  const python = pythonForDeliver(layout);
   // A profile named on the command line wins; otherwise the one saved by
   // `dsh-sw-cad mode`. Batch runs rely on this: the choice is made once for the
   // job, not once per part.

@@ -343,15 +343,29 @@ The Codex plugin shell was installed from this repository's local marketplace in
 `SessionStart` completed with `doctor --plugin`, and `npm run test:serve` opened both packaged entries:
 AutoCAD reported 2 tools, SolidWorks 3.
 
-In 3.3.0:
+In 3.3.0 / 3.3.1:
 - **Delivery decoupling (`cad-deliver-mcp==1.0.1`)**: verified on Windows in a clean PyPI venv (non-editable) —
   `deliver` returns `pass`, all 12 cases in `test/deliver.test.mjs` pass, uninstalling `cad-deliver-mcp` fails
   the test suite as expected (rather than skipping), `doctor` checks the pinned version, and `npm run test:serve`
   passes.
 - **Antigravity plugin shell**: validated on Windows with `agy plugin validate ./` (0 errors, 2 expected
   multi-host warnings for `.mcp.json` and `hooks/hooks.json`; discovered 2 skills, 1 hook, and 2 MCP servers) and
-  installed locally into `~/.gemini/config/plugins/dsh-sw-cad`; `scripts/antigravity-preflight.mjs` emits valid
-  `injectSteps` JSON with exit `0`, and `node test/antigravity-plugin.test.mjs` passes.
+  installed locally into `~/.gemini/config/plugins/dsh-sw-cad`; `scripts/antigravity-preflight.mjs` stays silent
+  (`{ injectSteps: [] }`) when healthy (`3.3.1`) and emits a `systemMessage` only on `WARN` / `MISSING` / failure,
+  always exiting `0`, with `node test/antigravity-plugin.test.mjs` passing.
+
+## Environment variables
+
+| Variable | Effect | Default |
+|---|---|---|
+| `SW_CAD_BASE` | Root directory for `venv-autocad`, `venv-solidworks`, `dsh-skills`, and `pip_cache` | First existing `D:\`, `E:\`, `F:\` + `\cad-agents`, else `~\cad-agents` |
+| `SW_CAD_NO_AUTO_INSTALL` | Set to `1` to prevent `serve` and `dsh` plugin load from installing missing upstream components automatically | Unset |
+| `SW_CAD_ASSUME` | Comma-separated CAD sides (`autocad,solidworks`) to force on when the Windows COM registry probe (`lib/probe.py`) fails or is blocked — the escape hatch for registering MCP rows on restricted machines | Unset |
+| `SW_CAD_DISABLE` | Comma-separated CAD sides (`autocad`, `solidworks`) to skip registering in the `dsh` plugin | Unset |
+| `DSH_SW_CAD_PYTHON` | Override the Python 3 interpreter used by `test/deliver.test.mjs` and `test/pins-and-paths.test.mjs` | Auto-detected |
+| `DSH_SW_CAD_DWG_CONVERTER` | External DWG-to-DXF command template using `{in}` and `{out}` placeholders, read directly by `cad-deliver-mcp` | Unset (falls back to `dwg2dxf` / ODA) |
+| `DSH_HOME` | Directory containing `sw-cad.json` (`install` state and `mode` profile) and dsh profiles/skills | `~/.dsh` |
+| `DSH_SW_CAD_HOST` | Host label override for `dsh-sw-cad doctor` (`codex`, `antigravity`, or `dsh`); `DSH_SW_CAD_CODEX_PLUGIN=1` is also honoured for plugin mode | Inferred from flags / `DSH_SW_CAD_CODEX_PLUGIN` |
 
 ## When something goes wrong
 

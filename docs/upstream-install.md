@@ -94,10 +94,11 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 .\install.ps1 -BaseDir "E:\cad" -WorkDir "E:\AutoCad" -Force
 ```
 
-It checks Python, creates the directories, builds the venvs, installs `autocad-mcp-pro[full]` and the
-SolidWorks requirements, fetches the skill at the pinned commit (zip, so git is not needed), applies
-`patches/` to the installed copies, junctions the skills into `~/.dsh/skills`, writes the dsh config,
-and drops the AutoCAD skill in place.
+It checks Python, creates the directories, builds the venvs, installs `autocad-mcp-pro[full]`, the
+SolidWorks requirements, and the pinned `cad-deliver-mcp` checker (step 6c), fetches the skill at the
+pinned commit (zip, so git is not needed; records `.pin.json`), applies `patches/` to the installed
+copies, junctions the skills into `~/.dsh/skills`, writes the dsh config, and drops the AutoCAD skill
+in place.
 
 If you are not sure what is already on the machine, run `bootstrap.ps1` instead: it decides whether
 `install.ps1` is needed at all.

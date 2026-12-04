@@ -9,6 +9,7 @@
       ],
       "cwd": "${PLUGIN_ROOT}",
       "env": {
+        "DSH_SW_CAD_HOST": "antigravity",
         "DSH_SW_CAD_CODEX_PLUGIN": "1"
       },
       "timeoutSeconds": 600
@@ -22,6 +23,7 @@
       ],
       "cwd": "${PLUGIN_ROOT}",
       "env": {
+        "DSH_SW_CAD_HOST": "antigravity",
         "DSH_SW_CAD_CODEX_PLUGIN": "1"
       },
       "timeoutSeconds": 600

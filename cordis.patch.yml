@@ -9,7 +9,7 @@
 # @deepseek-ai/dsh-mcp-client rows with absolute paths:
 #
 #   autocad     -> autocad-mcp-pro 1.6.0, DISCOVERY_MODE=search
-#   solidworks  -> the discovery shim in front of upstream's 66-tool server
+#   solidworks  -> upstream server with SW_MCP_DISCOVERY=search (3 entry tools)
 #
 # Versions are pinned in lib/upstream.json. If the upstream cannot be installed
 # the plugin throws instead of registering rows that would fail silently.

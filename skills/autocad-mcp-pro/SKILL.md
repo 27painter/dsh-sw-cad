@@ -6,7 +6,7 @@ metadata: { "os": ["win32"], "requires": { "anyBins": ["python", "py"], "pythonP
 
 # AutoCAD 自动化技能（autocad-mcp-pro）
 
-通过 MCP 工具操控本机 AutoCAD（2026/2027 已验证，2023–2025 预期可用）。工具不预加载：服务器处于 **discovery 模式**，会话中只有 `search_tools` 和 `call_tool` 两个元工具（空闲约 356 token），完整 242 工具目录按需检索。
+通过 MCP 工具操控本机 AutoCAD（2026/2027 已验证，2023–2025 预期可用）。工具不预加载：服务器处于 **discovery 模式**，会话中只有 `search_tools` 和 `call_tool` 两个元工具（空闲约 365 token），完整 242 工具目录按需检索。
 
 ## Codex 插件中的 CLI 调用
 

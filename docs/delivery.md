@@ -8,7 +8,7 @@
 - **判定实现**：由上游 PyPI 包 [`cad-deliver-mcp`](https://github.com/27painter/cad-deliver-mcp)（在
   [`lib/upstream.json`](../lib/upstream.json) 钉死为 `1.0.1`）提供；本仓库 `lib/deliver.py` 只保留 CLI 壳与报告契约，
   不再持有判定代码或标准取值表副本。
-- **安装**：`bootstrap.ps1` / `dsh-sw-cad install` 会自动把 `cad-deliver-mcp==1.0.1` 装进 `deliver` 使用的 Python
+- **安装**：`bootstrap.ps1` / `install.ps1` / `dsh-sw-cad install` 会自动把 `cad-deliver-mcp==1.0.1` 装进 `deliver` 使用的 Python
   环境（优先 `venv-solidworks`，其次 `venv-autocad`，再其次 PATH 上的 `python`）。若在没有 CAD 的机器上单独使用
   `deliver`，执行 `pip install cad-deliver-mcp==1.0.1`（会一并安装 `ezdxf` 与 `PyMuPDF`）。
 - **缺包行为**：未安装 `cad-deliver-mcp` 时仍写 `delivery.json`（`verdict: "unknown"`、`counts.blocked: 1`、

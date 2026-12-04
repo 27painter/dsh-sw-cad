@@ -9,6 +9,7 @@
   "solidworksSkill": {
     "repo": "https://github.com/wzyn20051216/solidworks-automation-skill",
     "commit": "2750ac0892fa2854a4495a296ba238a2f2baa83d",
+    "zipSha256": "ad59059e30ce38472ff1609e25dc0aa2becf8b8afd441fd1db9a0d4baae94abf",
     "validated": "2026-10-29"
   },
   "cadDeliver": {

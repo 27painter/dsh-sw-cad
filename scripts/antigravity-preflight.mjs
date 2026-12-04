@@ -84,9 +84,10 @@ export function buildHookPayload(res) {
 }
 
 function runPreflight() {
-  return spawnSync(process.execPath, [cli, "doctor", "--plugin"], {
+  return spawnSync(process.execPath, [cli, "doctor", "--plugin", "--host", "antigravity"], {
     encoding: "utf8",
     timeout: 50000,
+    env: { ...process.env, DSH_SW_CAD_HOST: "antigravity" },
     stdio: ["ignore", "pipe", "pipe"],
   });
 }

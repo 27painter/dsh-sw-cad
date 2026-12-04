@@ -71,6 +71,12 @@ jobs:
       - name: Antigravity plugin static checks
         run: node test/antigravity-plugin.test.mjs
 
+      - name: Codex plugin static checks
+        run: node test/codex-plugin.test.mjs
+
+      - name: Pin, notice, and layout checks
+        run: node test/pins-and-paths.test.mjs
+
       - name: Validate the Antigravity manifest (when agy is available)
         run: |
           # Non-strict on purpose: multi-host repo also ships .codex-plugin/ and .mcp.json.

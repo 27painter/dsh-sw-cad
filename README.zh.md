@@ -311,14 +311,28 @@ Codex 插件壳已经从本仓库的本地 marketplace 装进隔离的 `CODEX_HO
 `codex mcp list` 都把两条记录解析到插件缓存，`SessionStart` 用 `doctor --plugin` 完成，`npm run test:serve`
 打开两个包内入口——AutoCAD 返回 2 个工具，SolidWorks 返回 3 个。
 
-3.3.0 新增验证记录：
+3.3.0 / 3.3.1 新增验证记录：
 - **`deliver` 解耦与 `cad-deliver-mcp==1.0.1`**：在 Windows 干净 PyPI venv（非 editable 安装）中实测通过，`deliver`
   返回 `pass`，`test/deliver.test.mjs` 全部 12 用例通过，卸载 `cad-deliver-mcp` 后测试按预期报红（不跳过），`doctor`
   可校验 pin 版本，且 `npm run test:serve` 通过。
 - **Antigravity 插件壳**：Windows 下实跑 `agy plugin validate ./` 0 error 通过（2 条预期多宿主告警来自 `.mcp.json` 与
   `hooks/hooks.json`，识别出 2 skills、1 hook、2 mcpServers），并已安装至 `~/.gemini/config/plugins/dsh-sw-cad`；
-  `scripts/antigravity-preflight.mjs` 输出合法 `injectSteps` JSON 且退出码为 `0`，`node test/antigravity-plugin.test.mjs`
+  `scripts/antigravity-preflight.mjs` 在环境健康时保持静默（`{ injectSteps: [] }`，`3.3.1`），仅在 `doctor`
+  报告 `WARN` / `MISSING` 或执行失败时注入 `systemMessage` 且始终以 `0` 退出，`node test/antigravity-plugin.test.mjs`
   全部通过。
+
+## 环境变量
+
+| 变量名 | 作用 | 默认值 |
+|---|---|---|
+| `SW_CAD_BASE` | `venv-autocad`、`venv-solidworks`、`dsh-skills` 与 `pip_cache` 的根目录 | 依次取存在的 `D:\`、`E:\`、`F:\` + `\cad-agents`，否则 `~\cad-agents` |
+| `SW_CAD_NO_AUTO_INSTALL` | 设为 `1` 时阻止 `serve` 与 `dsh` 插件加载自动安装缺失的上游组件 | 未设置 |
+| `SW_CAD_ASSUME` | 逗号分隔要强制启用的 CAD 侧（`autocad,solidworks`），当 Windows COM 注册表探针（`lib/probe.py`）失灵或受限时的**唯一逃生口** | 未设置 |
+| `SW_CAD_DISABLE` | 逗号分隔要在 `dsh` 插件中跳过注册的 CAD 侧（`autocad`、`solidworks`） | 未设置 |
+| `DSH_SW_CAD_PYTHON` | 覆盖 `test/deliver.test.mjs` 与 `test/pins-and-paths.test.mjs` 使用的 Python 3 解释器 | 自动探测 |
+| `DSH_SW_CAD_DWG_CONVERTER` | 外部 DWG 转 DXF 命令模板（使用 `{in}` / `{out}` 占位符），由上游 `cad-deliver-mcp` 直接读取 | 未设置（回退到 `dwg2dxf` / ODA） |
+| `DSH_HOME` | 存放 `sw-cad.json`（安装状态与 `mode` 档位）以及 dsh profile/skills 的目录 | `~/.dsh` |
+| `DSH_SW_CAD_HOST` | 覆盖 `dsh-sw-cad doctor` 显示的宿主标签（`codex`、`antigravity` 或 `dsh`）；同时兼容 `DSH_SW_CAD_CODEX_PLUGIN=1` | 由命令行参数或 `DSH_SW_CAD_CODEX_PLUGIN` 推断 |
 
 ## 出问题的时候
 

@@ -1,9 +1,9 @@
 # Third-party notices
 
-`dsh-sw-cad` is an integration wrapper. It does not contain the AutoCAD MCP server
-or the SolidWorks skill — those are installed from their own sources and remain
-the property of their authors. This file records what is used, under what terms,
-and what this package actually adds.
+`dsh-sw-cad` is an integration wrapper. It does not contain the AutoCAD MCP server,
+the SolidWorks skill, or the `cad-deliver-mcp` delivery checker — those are
+installed from their own sources and remain the property of their authors. This file
+records what is used, under what terms, and what this package actually adds.
 
 ## Components
 
@@ -27,30 +27,29 @@ AutoCAD MCP server: 242 tools over the COM API, plus an ezdxf backend.
 Installed into the agent's skill directory. Provides the SolidWorks scripting
 layer (`sw_session`, `sw_part`, `sw_assembly`, `sw_drawing`, …).
 
-### nxopen-journal skill (dsh-nx only)
+### cad-deliver-mcp
 
-- Source: <https://github.com/EVOL233awa/nxopen-journal>
-- Version pinned: v1.3.0 (`4b77d88`)
+- Source: <https://github.com/27painter/cad-deliver-mcp>
+- Version pinned: 1.0.1
 - Licence: MIT
-- Copyright (c) 2026 nxopen-journal contributors
+- Copyright (c) 2026 27painter
 
-### NX_MCP (dsh-nx only, vendored under `nxsrc/`)
-
-- Source: <https://github.com/DreamEnding/NX_MCP>
-- Commit pinned: `4a7c8811`
-- Licence: MIT
-- Copyright (c) 2026 NX MCP contributors
-
-Vendored and patched for CPython 3.6.1. `nxsrc/PORT-NOTES.md` lists every change.
+Installed as a Python package from PyPI (`pip install cad-deliver-mcp==1.0.1`).
+Provides the offline `deliver` checker (DXF, DWG, PDF, STEP, and review reports)
+and the `half` profile standards value table; no copy is kept in this repository.
 
 ## What this package adds
 
 `dsh-sw-cad` itself is the wrapper: `install.ps1`, `bootstrap.ps1`, `lib/probe.py`,
-the `dsh-sw-cad` CLI, the discovery-mode configuration, and the documentation.
-That work is what this repository owns.
+`lib/deliver.py`, `patches/`, the `dsh-sw-cad` CLI, the Codex and Antigravity
+plugin shells, the discovery-mode configuration, and the documentation. That work is
+what this repository owns.
 
-The upstream code is not modified except where `nxsrc/` says so, and no upstream
-author endorses or supports this package.
+No upstream code is vendored in this repository, and installed copies are not
+modified except for the two upstream defect fixes (three targeted patches)
+applied at install time by [`patches/apply_patches.py`](patches/apply_patches.py)
+and documented in [`patches/README.md`](patches/README.md). No upstream author
+endorses or supports this package.
 
 ## MIT obligations
 

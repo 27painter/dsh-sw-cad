@@ -89,6 +89,7 @@ for (const side of ["autocad", "solidworks"]) {
   assert.equal(server.command, "node");
   assert.deepEqual(server.args, ["${PLUGIN_ROOT}/bin/dsh-sw-cad.mjs", "serve", side]);
   assert.equal(server.cwd, "${PLUGIN_ROOT}");
+  assert.equal(server.env?.DSH_SW_CAD_HOST, "antigravity");
   assert.equal(server.env?.DSH_SW_CAD_CODEX_PLUGIN, "1");
   assert.equal(server.timeoutSeconds, 600, `${side} must set timeoutSeconds: 600`);
   for (const forbidden of ["type", "startup_timeout_sec", "tool_timeout_sec"]) {
@@ -221,6 +222,8 @@ try {
   const missingEnvPayload = runPreflightSubprocess({ SW_CAD_BASE: tmpEmptyDir });
   assert.equal(missingEnvPayload.injectSteps.length, 1);
   assertSystemMessageStep(missingEnvPayload.injectSteps[0]);
+  assert.match(missingEnvPayload.injectSteps[0].systemMessage.systemMessage, /install\s+Antigravity plugin/);
+  assert.doesNotMatch(missingEnvPayload.injectSteps[0].systemMessage.systemMessage, /install\s+Codex plugin/);
 } finally {
   fs.rmSync(tmpEmptyDir, { recursive: true, force: true });
 }

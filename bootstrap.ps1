@@ -54,17 +54,32 @@ param(
     [switch]$Force,
     [string]$AutocadVersion = "1.6.0",
     [string]$SkillRef = "2750ac0892fa2854a4495a296ba238a2f2baa83d",
-    [string]$DeliverVersion = ""
+    [string]$SkillZipSha256 = "ad59059e30ce38472ff1609e25dc0aa2becf8b8afd441fd1db9a0d4baae94abf",
+    [string]$DeliverVersion = "1.0.1"
 )
 
 $ErrorActionPreference = "Stop"
+
+if (-not $PSBoundParameters.ContainsKey("BaseDir") -and -not (Test-Path -LiteralPath "D:\")) {
+    $BaseDir = Join-Path $env:USERPROFILE "cad-agents"
+    foreach ($drv in @("D:\", "E:\", "F:\")) {
+        if (Test-Path -LiteralPath $drv) { $BaseDir = Join-Path $drv "cad-agents"; break }
+    }
+}
+if (-not $PSBoundParameters.ContainsKey("WorkDir") -and -not (Test-Path -LiteralPath "D:\")) {
+    $WorkDir = Join-Path $env:USERPROFILE "AutoCad"
+    foreach ($drv in @("D:\", "E:\", "F:\")) {
+        if (Test-Path -LiteralPath $drv) { $WorkDir = Join-Path $drv "AutoCad"; break }
+    }
+}
 
 $VenvAcad    = Join-Path $BaseDir "venv-autocad"
 $VenvSw      = Join-Path $BaseDir "venv-solidworks"
 $SkillsDir   = Join-Path $BaseDir "dsh-skills"
 $SkillDest   = Join-Path $SkillsDir "solidworks-automation"
 $SwServer    = Join-Path $SkillDest "mcp-server\server.py"
-$DshHome     = Join-Path $env:USERPROFILE ".dsh"
+$SkillPinFile = Join-Path $SkillDest ".pin.json"
+$DshHome     = if ($env:DSH_HOME) { $env:DSH_HOME } else { Join-Path $env:USERPROFILE ".dsh" }
 $PatchFile   = Join-Path $DshHome "cordis.patch.yml"
 $Junction    = Join-Path $DshHome "skills"
 $ProfileDir  = Join-Path $DshHome (Join-Path "profiles" $DshProfile)
@@ -83,13 +98,22 @@ $PINS = $null
 if (Test-Path -LiteralPath $PinsFile) {
     $PINS = Get-Content -LiteralPath $PinsFile -Raw | ConvertFrom-Json
 }
-if (-not $DeliverVersion) {
-    if ($PINS -and $PINS.cadDeliver -and $PINS.cadDeliver.version) {
-        $DeliverVersion = [string]$PINS.cadDeliver.version
+if (-not $PSBoundParameters.ContainsKey("AutocadVersion") -and $PINS -and $PINS.autocadMcp -and $PINS.autocadMcp.version) {
+    $AutocadVersion = [string]$PINS.autocadMcp.version
+}
+if (-not $PSBoundParameters.ContainsKey("SkillRef") -and $PINS -and $PINS.solidworksSkill -and $PINS.solidworksSkill.commit) {
+    $SkillRef = [string]$PINS.solidworksSkill.commit
+}
+if (-not $PSBoundParameters.ContainsKey("SkillZipSha256")) {
+    if ($PINS -and $PINS.solidworksSkill -and ([string]$PINS.solidworksSkill.commit -eq $SkillRef) -and $PINS.solidworksSkill.zipSha256) {
+        $SkillZipSha256 = [string]$PINS.solidworksSkill.zipSha256
     }
-    else {
-        $DeliverVersion = "1.0.1"
+    elseif ($PSBoundParameters.ContainsKey("SkillRef") -and $PINS -and $PINS.solidworksSkill -and ([string]$PINS.solidworksSkill.commit -ne $SkillRef)) {
+        $SkillZipSha256 = ""
     }
+}
+if (-not $PSBoundParameters.ContainsKey("DeliverVersion") -and $PINS -and $PINS.cadDeliver -and $PINS.cadDeliver.version) {
+    $DeliverVersion = [string]$PINS.cadDeliver.version
 }
 $DeliverPackage = "cad-deliver-mcp"
 if ($PINS -and $PINS.cadDeliver -and $PINS.cadDeliver.package) {
@@ -113,13 +137,40 @@ function Add-Item {
     }
 }
 
+function Invoke-NativeQuiet {
+    param(
+        [Parameter(Mandatory)][string]$FilePath,
+        [string[]]$ArgumentList = @()
+    )
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        $global:LASTEXITCODE = 0
+        $stdout = & $FilePath @ArgumentList 2>$null
+        $code = $LASTEXITCODE
+        $lines = if ($null -eq $stdout) { @() } else { @($stdout) }
+        return [pscustomobject]@{
+            ExitCode = $code
+            Stdout   = $lines
+        }
+    }
+    finally {
+        $ErrorActionPreference = $prev
+    }
+}
+
 function Get-DeliverPython {
     # `deliver` runs on the SolidWorks venv when it exists, then the AutoCAD
-    # venv, then whatever `python` resolves to. The check must use the same one:
+    # venv, then configured/PATH python. The check must use the same one:
     # asking a bare `python` can pass while deliver, which runs somewhere else,
     # still fails on this machine.
     foreach ($candidate in @($PySw, $PyAcad)) {
         if ($candidate -and (Test-Path -LiteralPath $candidate)) { return $candidate }
+    }
+    if ($Python) {
+        if (Test-Path -LiteralPath $Python) { return $Python }
+        $cmd = Get-Command $Python -ErrorAction SilentlyContinue
+        if ($cmd) { return $cmd.Source }
     }
     $onPath = Get-Command python -ErrorAction SilentlyContinue
     if ($onPath) { return $onPath.Source }
@@ -191,11 +242,16 @@ function Invoke-Detect {
         Add-Item "core" "autocad-mcp-pro" "MISSING" "package not installed in $VenvAcad" $null
     }
     else {
-        $shown = & $PyAcad -m pip show autocad-mcp-pro 2>$null
-        $verLine = ($shown | Select-String -Pattern "^Version:" | Select-Object -First 1)
-        if ($verLine) {
+        $pipProbe = Invoke-NativeQuiet -FilePath $PyAcad -ArgumentList @("-m", "pip", "show", "autocad-mcp-pro")
+        $verLine = ($pipProbe.Stdout | Select-String -Pattern "^Version:" | Select-Object -First 1)
+        if ($pipProbe.ExitCode -eq 0 -and $verLine) {
             $verText = $verLine.Line.Replace("Version:", "").Trim()
-            Add-Item "core" "autocad-mcp-pro" "OK" "v$verText" $null
+            if ($verText -eq $AutocadVersion) {
+                Add-Item "core" "autocad-mcp-pro" "OK" "v$verText (pinned)" $null
+            }
+            else {
+                Add-Item "core" "autocad-mcp-pro" "WARN" "v$verText != pinned v$AutocadVersion; fix: $PyAcad -m pip install `"autocad-mcp-pro[full]==$AutocadVersion`"" $null
+            }
         }
         else {
             Add-Item "core" "autocad-mcp-pro" "MISSING" "pip show autocad-mcp-pro failed" $null
@@ -218,7 +274,38 @@ function Invoke-Detect {
 
     # 4. SolidWorks skill clone
     if ((Test-Path -LiteralPath $SwServer) -and (Test-Path -LiteralPath (Join-Path $SkillDest "SKILL.md"))) {
-        Add-Item "core" "sw-skill" "OK" $SkillDest $null
+        $shortWant = if ($SkillRef.Length -ge 12) { $SkillRef.Substring(0, 12) } else { $SkillRef }
+        if (Test-Path -LiteralPath $SkillPinFile) {
+            try {
+                $pinObj = Get-Content -LiteralPath $SkillPinFile -Raw | ConvertFrom-Json
+                $gotCommit = if ($pinObj -and $pinObj.commit) { [string]$pinObj.commit } else { "" }
+                if ($gotCommit -eq $SkillRef) {
+                    Add-Item "core" "sw-skill" "OK" "$shortWant (pinned) at $SkillDest" $null
+                }
+                else {
+                    $shortGot = if ($gotCommit.Length -ge 12) { $gotCommit.Substring(0, 12) } elseif ($gotCommit) { $gotCommit } else { "(unknown)" }
+                    Add-Item "core" "sw-skill" "WARN" "commit $shortGot != pinned $shortWant at $SkillDest; fix: dsh-sw-cad install --force" $null
+                }
+            }
+            catch {
+                Add-Item "core" "sw-skill" "WARN" "unreadable .pin.json (pinned $shortWant) at $SkillDest; fix: dsh-sw-cad install --force" $null
+            }
+        }
+        elseif (Test-Path -LiteralPath (Join-Path $SkillDest ".git")) {
+            $gitProbe = Invoke-NativeQuiet -FilePath "git" -ArgumentList @("-C", $SkillDest, "rev-parse", "HEAD")
+            $head = (($gitProbe.Stdout | Select-Object -First 1) -as [string])
+            if ($head) { $head = $head.Trim() } else { $head = "" }
+            if ($gitProbe.ExitCode -eq 0 -and $head -eq $SkillRef) {
+                Add-Item "core" "sw-skill" "OK" "$shortWant (pinned, git) at $SkillDest" $null
+            }
+            else {
+                $shortGot = if ($head.Length -ge 12) { $head.Substring(0, 12) } elseif ($head) { $head } else { "(unknown)" }
+                Add-Item "core" "sw-skill" "WARN" "git commit $shortGot != pinned $shortWant at $SkillDest; fix: dsh-sw-cad install --force" $null
+            }
+        }
+        else {
+            Add-Item "core" "sw-skill" "WARN" "unverified (no .pin.json, pinned $shortWant) at $SkillDest; fix: dsh-sw-cad install" $null
+        }
     }
     else {
         Add-Item "core" "sw-skill" "MISSING" $SkillDest $null
@@ -308,10 +395,10 @@ function Invoke-Detect {
     }
 
     # 7/8. Codex wiring comes in two shapes, and both are valid:
-    #   (a) the plugin — a marketplace entry plus [plugins."dsh-sw-cad@..."].
+    #   (a) the plugin -- a marketplace entry plus [plugins."dsh-sw-cad@..."].
     #       It ships its own skills and its own MCP entries, so nothing needs to
     #       be junctioned or appended to config.toml;
-    #   (b) the manual layout — junctions into ~/.codex/skills plus
+    #   (b) the manual layout -- junctions into ~/.codex/skills plus
     #       [mcp_servers.autocad] / [mcp_servers.solidworks] in config.toml.
     # Checking only (b) made `doctor` report a permanent false MISSING on every
     # plugin install, which turned a check that must stay meaningful into noise.
@@ -377,7 +464,7 @@ function Show-Items {
 
 function Invoke-Installer {
     if (-not (Test-Path -LiteralPath $Installer)) { throw "install.ps1 not found next to bootstrap.ps1" }
-    & $Installer -BaseDir $BaseDir -WorkDir $WorkDir -Python $Python -Force:$Force -SkipDshPatch:$NoDshPatch -DshProfile $DshProfile -AutocadVersion $AutocadVersion -SkillRef $SkillRef
+    & $Installer -BaseDir $BaseDir -WorkDir $WorkDir -Python $Python -Force:$Force -SkipDshPatch:$NoDshPatch -DshProfile $DshProfile -AutocadVersion $AutocadVersion -SkillRef $SkillRef -SkillZipSha256 $SkillZipSha256 -DeliverVersion $DeliverVersion
 }
 
 function Repair-Patches {
