@@ -55,7 +55,7 @@ param(
     [string]$AutocadVersion = "1.6.0",
     [string]$SkillRef = "2750ac0892fa2854a4495a296ba238a2f2baa83d",
     [string]$SkillZipSha256 = "ad59059e30ce38472ff1609e25dc0aa2becf8b8afd441fd1db9a0d4baae94abf",
-    [string]$DeliverVersion = "1.0.1"
+    [string]$DeliverVersion = "1.1.1"
 )
 
 $ErrorActionPreference = "Stop"

@@ -6,11 +6,11 @@
 ## 依赖
 
 - **判定实现**：由上游 PyPI 包 [`cad-deliver-mcp`](https://github.com/27painter/cad-deliver-mcp)（在
-  [`lib/upstream.json`](../lib/upstream.json) 钉死为 `1.0.1`）提供；本仓库 `lib/deliver.py` 只保留 CLI 壳与报告契约，
+  [`lib/upstream.json`](../lib/upstream.json) 钉死为 `1.1.1`）提供；本仓库 `lib/deliver.py` 只保留 CLI 壳与报告契约，
   不再持有判定代码或标准取值表副本。
-- **安装**：`bootstrap.ps1` / `install.ps1` / `dsh-sw-cad install` 会自动把 `cad-deliver-mcp==1.0.1` 装进 `deliver` 使用的 Python
+- **安装**：`bootstrap.ps1` / `install.ps1` / `dsh-sw-cad install` 会自动把 `cad-deliver-mcp==1.1.1` 装进 `deliver` 使用的 Python
   环境（优先 `venv-solidworks`，其次 `venv-autocad`，再其次 PATH 上的 `python`）。若在没有 CAD 的机器上单独使用
-  `deliver`，执行 `pip install cad-deliver-mcp==1.0.1`（会一并安装 `ezdxf` 与 `PyMuPDF`）。
+  `deliver`，执行 `pip install cad-deliver-mcp==1.1.1`（会一并安装 `ezdxf` 与 `PyMuPDF`）。
 - **缺包行为**：未安装 `cad-deliver-mcp` 时仍写 `delivery.json`（`verdict: "unknown"`、`counts.blocked: 1`、
   `blocked[0].id: "cad_deliver.imported"`）并以 **exit 2** 退出，绝不退化成 `pass`。
 - **模式映射**：`normal` / `half` 只是上游规则档 `LEGACY_COMPAT` + `delivery_mode`（`normal` / `half`）的历史拼写。
@@ -42,12 +42,16 @@ dsh-sw-cad deliver D:\work\part-001 --out D:\work\delivery.json --json
   STEP 头部认不出、STEP 包围盒退化（所有点在同一位置）、有图纸却没写比例、review report 不是 pass、
   `--require` 的类型缺席、**目录里什么都没有**。
 - **判不了（exit 2，verdict `unknown`）**：判定包或读文件能力缺失——未安装 `cad-deliver-mcp`、没装 ezdxf（DXF
-  读不了）、没装 PyMuPDF（PDF 读不了）、手头没有转换器（DWG 读不了）。**这种情形绝不报 pass**：即使缺
+  读不了）、没装 PyMuPDF（PDF 读不了）、手头没有转换器（DWG 读不了）；**目录里只有不支持的扩展名**（上游 1.0.2
+  起记 `file.kind`，`severity: blocked`，`kind: "other"`）。**这种情形绝不报 pass**：即使缺
   `cad-deliver-mcp`，仍会写出 `delivery.json`（`verdict: "unknown"`、`blocked[0].id: "cad_deliver.imported"`）；
   跳过的检查不能算通过，否则调用方看到 `pass` 就真的不再看了。`delivery.json` 的 `counts.blocked` 与
   `blocked[]` 写明哪一项没跑成、为什么。
+- **优先级**：`fail` 压过 `unknown`。一个既低于尺寸下限、又打不开的 PDF（如 16 字节的 `corrupt.pdf`）会因
+  `file.size` 报错而 exit 1，同时把 `pdf.parsed` 记成 blocked，`counts.blocked=1`——两个信号都在报告里，
+  退出码取更坏的那个。
 - **告警（不影响 exit）**：AP203、原生零件只验存在性、没有标题栏线索、图纸幅面不是 ISO A、
-  线宽只有一种、中文文字没有配 CJK 字体、尺寸文字互相压住。
+  线宽只有一种、中文文字没有配 CJK 字体、尺寸文字互相压住、图层名被 GBK 误解码（`dxf.encoding`，上游 1.1.0 起）。
 - 告警一律带原因，写进 `delivery.json`，不会静默放过。
 
 ### 图纸检查逐项
@@ -56,7 +60,7 @@ dsh-sw-cad deliver D:\work\part-001 --out D:\work\delivery.json --json
 |---|---|---|
 | `drawing.dimensions` | modelspace 里 `DIMENSION` 实体数 > 0 | 错误 |
 | `drawing.entities` | modelspace 实体数 > 0 | 错误 |
-| `drawing.layers` | 图层表非空 | 错误 |
+| `drawing.layers` | 至少一个图层被 modelspace 实体占用（上游 1.1.0 起；"图层表非空"已不算通过） | 错误 |
 | `drawing.units` | `$INSUNITS` 是 mm/cm/m/inch；`0`（无单位）算错误 | 错误 |
 | `drawing.sheets` | 至少一个图纸空间布局里**有实体**（只有 Layout1 不算，默认就有） | 错误 |
 | `drawing.sheet` | 出图幅面对 ISO 216（A4–A0，±2mm） | 告警 |
@@ -104,13 +108,13 @@ DWG 需要转换器才能读。`deliver` 按这个顺序找一个：环境变量
 
 ## 交付模式
 
-两种，开工前定一次，整批沿用。`normal` / `half` 是上游 `cad-deliver-mcp`（PyPI，pin `1.0.1`）里
+两种，开工前定一次，整批沿用。`normal` / `half` 是上游 `cad-deliver-mcp`（PyPI，pin `1.1.1`）里
 `LEGACY_COMPAT` 规则档与 `delivery_mode`（`normal` / `half`）的历史拼写。
 
 | 模式 | 查什么 | 什么时候用 |
 |---|---|---|
 | `normal`（默认） | 文件本身站不站得住：尺寸实体、单位、图幅、比例、字体、线宽、文字层、STEP schema 与包围盒 | 打样、方案验证、内部结构稿 |
-| `half`（半交付） | 上面全部，**再加**：材料、配合、粗糙度必须取自上游 `cad-deliver-mcp`（PyPI，pin `1.0.1`）随包分发的标准取值表（本仓库不再持有副本） | 要交给别人看、要能核查取值的图 |
+| `half`（半交付） | 上面全部，**再加**：材料、配合、粗糙度必须取自上游 `cad-deliver-mcp`（PyPI，pin `1.1.1`）随包分发的标准取值表（本仓库不再持有副本） | 要交给别人看、要能核查取值的图 |
 
 ```powershell
 dsh-sw-cad mode half        # 设一次，之后 deliver 自动沿用
@@ -127,7 +131,7 @@ dsh-sw-cad deliver D:\work\part-001 --profile half    # 单次覆盖，不改配
 
 | id | 读什么 | 级别 |
 |---|---|---|
-| `standards.material` | 图纸上出现上游 `cad-deliver-mcp`（PyPI，pin `1.0.1`）标准取值表里的某个牌号（45、40Cr、6061…） | 错误 |
+| `standards.material` | 图纸上出现上游 `cad-deliver-mcp`（PyPI，pin `1.1.1`）标准取值表里的某个牌号（45、40Cr、6061…） | 错误 |
 | `standards.material_table` | 材料栏写了一个表里没有的值时，单独指出来 | 错误 |
 | `standards.fit` | 出现的配合代号（`H7/g6`、`φ40H7` 里的 `H7`）都在表内 | 错误 |
 | `standards.roughness` | 出现的 `Ra` 值在优先数系里（0.4/0.8/1.6/3.2/6.3/12.5/25…）；一个 Ra 都没有算错误 | 错误 |

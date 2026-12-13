@@ -31,7 +31,7 @@ dsh-sw-cad deliver D:\work\part-001 --require drawing,pdf
 | `dsh-sw-cad` CLI | install、doctor、where、serve、**deliver**、**mode** | **本仓库写的** |
 | Codex 插件壳 | `.codex-plugin/plugin.json`、`.mcp.json`、两个按需技能、只读 `SessionStart` 预检 | **本仓库写的** |
 | Antigravity 插件壳 | `.antigravity-plugin/plugin.json`、`mcp_config.json`、根 `hooks.json` 与 `scripts/antigravity-preflight.mjs`（复用 `skills/` 与 `assets/icon.png`） | **本仓库写的** |
-| `deliver` 判定与取值表 | 离线核查 DXF/DWG/PDF/STEP/review 报告，以及半交付取值表（配合、材料牌号、热处理、表面处理、Ra 数系）；本仓库不再持有副本 | 上游 [27painter/cad-deliver-mcp](https://github.com/27painter/cad-deliver-mcp)，PyPI 安装，版本钉死在 `1.0.1` |
+| `deliver` 判定与取值表 | 离线核查 DXF/DWG/PDF/STEP/review 报告，以及半交付取值表（配合、材料牌号、热处理、表面处理、Ra 数系）；本仓库不再持有副本 | 上游 [27painter/cad-deliver-mcp](https://github.com/27painter/cad-deliver-mcp)，PyPI 安装，版本钉死在 `1.1.1` |
 | `patches/` | 两个上游缺陷的修复，已向上游提 PR | **本仓库写的** |
 
 上游代码不 vendor。安装器去拉 PyPI 包、按钉死的 commit 克隆技能，所以代码归属仍在上游，你拿到的是它
@@ -121,8 +121,8 @@ cd dsh-sw-cad
 Codex 插件、Antigravity 插件、dsh 插件和 npm 四条路还要 Node ≥ 20。Git 可选——git 被拦时安装器会退回 codeload zip。
 
 `deliver` 的判定引擎由上游 [`cad-deliver-mcp`](https://github.com/27painter/cad-deliver-mcp)（PyPI，在
-[`lib/upstream.json`](lib/upstream.json) 钉死为 `1.0.1`）提供。`bootstrap.ps1` 与 `dsh-sw-cad install`
-会自动安装；在没有 CAD 的机器上单独使用 `deliver` 时，可执行 `pip install cad-deliver-mcp==1.0.1`
+[`lib/upstream.json`](lib/upstream.json) 钉死为 `1.1.1`）提供。`bootstrap.ps1` 与 `dsh-sw-cad install`
+会自动安装；在没有 CAD 的机器上单独使用 `deliver` 时，可执行 `pip install cad-deliver-mcp==1.1.1`
 （会自动带出 `ezdxf` 与 `PyMuPDF`）。
 
 两个上游项目自己的安装说明（手工装、或排查安装问题时看）原样留在
@@ -244,7 +244,7 @@ SolidWorks 技能是上游文本、本仓库不改，所以那条路要自己触
 
 ### 两种模式
 
-`normal`（默认）查文件本身。`half` 另外要求图纸上写的取值来自上游 `cad-deliver-mcp`（PyPI，pin `1.0.1`）
+`normal`（默认）查文件本身。`half` 另外要求图纸上写的取值来自上游 `cad-deliver-mcp`（PyPI，pin `1.1.1`）
 随包分发的标准取值表（本仓库不再持有副本）：配合（`H7/g6`）、材料牌号（`45`、`40Cr`、`6061`）、优先数系里
 的粗糙度。表外的值判失败，没有材料也没有 `Ra` 也判失败。`normal` 与 `half` 只是上游规则档
 `LEGACY_COMPAT` + `delivery_mode`（`normal` / `half`）的历史拼写。
@@ -321,6 +321,18 @@ Codex 插件壳已经从本仓库的本地 marketplace 装进隔离的 `CODEX_HO
   报告 `WARN` / `MISSING` 或执行失败时注入 `systemMessage` 且始终以 `0` 退出，`node test/antigravity-plugin.test.mjs`
   全部通过。
 
+3.3.3 新增验证记录：
+- **pin 升级（`cad-deliver-mcp==1.1.1`）**：判定器与取值表在同一个 wheel 里，所以一起走。`lib/upstream.json` 记
+  `"version": "1.1.1"`、`"validated": "2026-12-13"`，`bootstrap.ps1` / `install.ps1` 的默认值同步，跳过 pin 查询的
+  机器也不会装回旧版。
+- **升级带来的判定变化**（上游行为，本机用已装的 `1.1.1` 实测）：不支持的扩展名现在记 blocked `file.kind` 并
+  exit `2`（只有 `notes.txt` 的目录给出 `verdict: unknown` + `unknown is not a pass`）；打不开的 PDF 记 blocked
+  `pdf.parsed`；`drawing.layers` 要求图层被 modelspace 实体占用（检查行显示 `4 layers (2 occupied)`，不再是
+  "图层表非空"）；`fail` 仍压过 `unknown`，所以 16 字节的 `corrupt.pdf` 因尺寸下限 exit `1`，同时
+  `counts.blocked=1`。
+- **回归保护**：`test/pins-and-paths.test.mjs` 的 `doctor` pin 断言与两处 pin 变异用例改为从 `lib/upstream.json`
+  推导，下次升级不会再因为写死的旧版本号而假红。
+
 ## 环境变量
 
 | 变量名 | 作用 | 默认值 |
@@ -377,7 +389,7 @@ codex mcp get solidworks
 |---|---|---|
 | AutoCAD MCP 服务器 | [U-C4N/Autocad-MCP](https://github.com/U-C4N/Autocad-MCP)，PyPI 装，钉在 1.6.0 | MIT |
 | SolidWorks 技能 + MCP 服务器 | [wzyn20051216/solidworks-automation-skill](https://github.com/wzyn20051216/solidworks-automation-skill)，按钉死的 commit 克隆 | MIT |
-| `deliver` 判定与标准取值表 | [27painter/cad-deliver-mcp](https://github.com/27painter/cad-deliver-mcp)，PyPI 装，钉在 1.0.1 | MIT |
+| `deliver` 判定与标准取值表 | [27painter/cad-deliver-mcp](https://github.com/27painter/cad-deliver-mcp)，PyPI 装，钉在 1.1.1 | MIT |
 | AutoCAD 技能、CLI、安装器、`deliver` 壳、`patches/`、本 README | 本仓库 | MIT |
 
 **"不碰上游"有一个刻意的例外**：`patches/` 装着两个上游缺陷的修复，它们都不报错——竖向线性标注量出来是

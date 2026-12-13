@@ -87,7 +87,13 @@ assert.doesNotMatch(
   "THIRD-PARTY-NOTICES.md must not contain dsh-nx leftovers",
 );
 assert.match(notices, /cad-deliver-mcp/, "THIRD-PARTY-NOTICES.md must list cad-deliver-mcp");
-assert.match(notices, /1\.0\.1/, "THIRD-PARTY-NOTICES.md must state pinned cad-deliver-mcp version");
+// Derived from the pin: a bump cannot leave the notice stale, and cannot turn this red by design.
+const noticesPin = readJson("lib/upstream.json").cadDeliver.version.replace(/\./g, "\\.");
+assert.match(
+  notices,
+  new RegExp(noticesPin),
+  "THIRD-PARTY-NOTICES.md must state pinned cad-deliver-mcp version",
+);
 assert.match(notices, /patches\//, "THIRD-PARTY-NOTICES.md must reference patches/");
 
 // --- 2. P0-3 & P2-14: install.ps1 installs cad-deliver-mcp, .pin.json, SHA-256 ---
@@ -180,11 +186,11 @@ const mutations = [
   () => assertPinsAligned(upstream, installText.replace('$AutocadVersion = "1.6.0"', '$AutocadVersion = "9.9.9"'), bootstrapText),
   () => assertPinsAligned(upstream, installText.replace(upstream.solidworksSkill.commit, "9.9.9"), bootstrapText),
   () => assertPinsAligned(upstream, installText.replace(upstream.solidworksSkill.zipSha256, "9.9.9"), bootstrapText),
-  () => assertPinsAligned(upstream, installText.replace('$DeliverVersion = "1.0.1"', '$DeliverVersion = "9.9.9"'), bootstrapText),
+  () => assertPinsAligned(upstream, installText.replace(`$DeliverVersion = "${upstream.cadDeliver.version}"`, '$DeliverVersion = "9.9.9"'), bootstrapText),
   () => assertPinsAligned(upstream, installText, bootstrapText.replace('$AutocadVersion = "1.6.0"', '$AutocadVersion = "9.9.9"')),
   () => assertPinsAligned(upstream, installText, bootstrapText.replace(upstream.solidworksSkill.commit, "9.9.9")),
   () => assertPinsAligned(upstream, installText, bootstrapText.replace(upstream.solidworksSkill.zipSha256, "9.9.9")),
-  () => assertPinsAligned(upstream, installText, bootstrapText.replace('$DeliverVersion = "1.0.1"', '$DeliverVersion = "9.9.9"')),
+  () => assertPinsAligned(upstream, installText, bootstrapText.replace(`$DeliverVersion = "${upstream.cadDeliver.version}"`, '$DeliverVersion = "9.9.9"')),
 ];
 for (const fn of mutations) {
   assert.throws(fn, "mutating any single pin to 9.9.9 must fail alignment check");
@@ -316,7 +322,7 @@ try {
       encoding: "utf8",
     });
     assert.equal(docOk.status, 0);
-    assert.match(docOk.stderr, /cad-deliver v1\.0\.1 \(pinned\)/);
+    assert.match(docOk.stderr, new RegExp(`cad-deliver v${upstream.cadDeliver.version.replace(/\./g, "\\.")} \\(pinned\\)`));
 
     const deliv = spawnSync(process.execPath, [cli, "deliver", tmp], {
       cwd: root,

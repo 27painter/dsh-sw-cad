@@ -2,6 +2,21 @@
 
 All notable changes to `dsh-sw-cad` are documented in this file.
 
+## [3.3.3] - 2026-12-13
+
+### Changed
+- **Delivery pin bump (`cad-deliver-mcp` `1.0.1` -> `1.1.1`)** across `lib/upstream.json`, `bootstrap.ps1`,
+  `install.ps1`, `THIRD-PARTY-NOTICES.md`, `README.md`, `README.zh.md`, `docs/delivery.md`,
+  `skills/autocad-mcp-pro/SKILL.md`, and the CI pin install; `validated` is now `2026-12-13`.
+- **Judgement deltas inherited from the upstream bump** (they are upstream behaviour, not changes made here):
+  unsupported file kinds now emit a blocked `file.kind` (verdict `unknown`, exit 2) instead of passing with zero
+  checks; an unreadable PDF emits a blocked `pdf.parsed`; `drawing.layers` now requires at least one layer to be
+  occupied by model-space entities; a new `dxf.encoding` warning flags UTF-8 layer names mis-decoded under GBK;
+  PDF sheet inspection covers every layout, not page 1. `fail` still outranks `unknown`, so a file that both fails
+  a size floor and cannot be parsed exits `1`.
+- **Regression coverage**: `test/pins-and-paths.test.mjs` now derives the expected `doctor` pin line and the pin
+  mutation cases from `lib/upstream.json` instead of a hard-coded `1.0.1`, so the next bump only touches the pin.
+
 ## [3.3.2] - 2026-12-05
 
 ### Fixed

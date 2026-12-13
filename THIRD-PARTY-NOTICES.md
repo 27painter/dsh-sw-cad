@@ -30,11 +30,11 @@ layer (`sw_session`, `sw_part`, `sw_assembly`, `sw_drawing`, …).
 ### cad-deliver-mcp
 
 - Source: <https://github.com/27painter/cad-deliver-mcp>
-- Version pinned: 1.0.1
+- Version pinned: 1.1.1
 - Licence: MIT
 - Copyright (c) 2026 27painter
 
-Installed as a Python package from PyPI (`pip install cad-deliver-mcp==1.0.1`).
+Installed as a Python package from PyPI (`pip install cad-deliver-mcp==1.1.1`).
 Provides the offline `deliver` checker (DXF, DWG, PDF, STEP, and review reports)
 and the `half` profile standards value table; no copy is kept in this repository.
 
