@@ -2,6 +2,22 @@
 
 All notable changes to `dsh-sw-cad` are documented in this file.
 
+## [3.3.4] - 2026-12-13
+
+### Changed
+- **dsh 0.3 compatibility, declaration only**: `peerDependencies["@deepseek-ai/dsh-mcp-client"]` widened from
+  `>=0.2.0-rc.1 <0.3.0-0` to `>=0.2.0-rc.1 <0.4.0-0`, with a matching `engines.dsh` range. dsh reads
+  `engines.dsh` first and only then the dsh peers, and its check includes prereleases — the old upper bound
+  excluded `0.3.0-rc.1` outright, which is why the bundle was skipped on a 0.3 host even though nothing this
+  plugin calls had changed.
+- **MCP client resolution (`lib/mcp-client.mjs`)**: `lib/index.js` no longer imports
+  `@deepseek-ai/dsh-mcp-client` bare. It resolves the *running* host's copy (`DSH_INSTALL_DIR`, including the
+  one inside `app.asar` in a packaged desktop build), then the profile and global installs, and accepts a
+  locally installed copy only at `>= 0.3.0-rc.1`. A `link:` install can no longer be silently wired to an
+  older client that happens to sit in this checkout's `node_modules`.
+- **devDependencies**: `@deepseek-ai/dsh-mcp-client` `0.2.0-rc.2` -> `^0.3.0-rc.1`; `package-lock.json`
+  regenerated, so no 0.2 tree is left for a bare import to hit.
+
 ## [3.3.3] - 2026-12-13
 
 ### Changed

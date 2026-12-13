@@ -181,10 +181,13 @@ if ((Test-Path -LiteralPath $SwServer) -and (Test-Path -LiteralPath (Join-Path $
         $skillMatchesPin = $false
     }
 }
-if ((Test-Path -LiteralPath $SkillDest) -and ($Force -or -not $skillMatchesPin)) {
-    Remove-Item -Recurse -Force -LiteralPath $SkillDest
-}
-if (-not (Test-Path -LiteralPath $SkillDest)) {
+# Decide first, delete later. The old order deleted the installed skill before
+# the download was even attempted, so a failed fetch or a failed hash check left
+# the machine with no SolidWorks server at all — which is exactly what happened
+# once in the field. Nothing below touches $SkillDest until the archive is in
+# hand and verified.
+$needsFetch = (-not (Test-Path -LiteralPath $SkillDest)) -or $Force -or (-not $skillMatchesPin)
+if ($needsFetch) {
     # Always the archive of the pinned ref: no git needed, and the result is the
     # same commit on every machine. A branch name works too (GitHub redirects).
     $tmp = Join-Path $env:TEMP "sw-skill.zip"
@@ -198,7 +201,19 @@ if (-not (Test-Path -LiteralPath $SkillDest)) {
         Invoke-WebRequest -Uri $SkillZip -OutFile $tmp -UseBasicParsing
     }
     if ($SkillZipSha256) {
-        $actualHash = (Get-FileHash -LiteralPath $tmp -Algorithm SHA256).Hash.ToLowerInvariant()
+        # Get-FileHash is a cmdlet from the Microsoft.PowerShell.Utility module and
+        # is not always loadable in the shell that runs this script (a constrained
+        # or module-restricted session reports CommandNotFoundException). The
+        # integrity check must not depend on that, so fall back to .NET.
+        $actualHash = try {
+            (Get-FileHash -LiteralPath $tmp -Algorithm SHA256).Hash.ToLowerInvariant()
+        }
+        catch {
+            $sha = [System.Security.Cryptography.SHA256]::Create()
+            $stream = [System.IO.File]::OpenRead($tmp)
+            try { ([System.BitConverter]::ToString($sha.ComputeHash($stream)) -replace "-", "").ToLowerInvariant() }
+            finally { $stream.Dispose(); $sha.Dispose() }
+        }
         $expectedHash = $SkillZipSha256.Trim().ToLowerInvariant()
         if ($actualHash -ne $expectedHash) {
             Remove-Item -Force -LiteralPath $tmp -ErrorAction SilentlyContinue
@@ -210,6 +225,9 @@ if (-not (Test-Path -LiteralPath $SkillDest)) {
     Expand-Archive -Path $tmp -Destination $expand -Force
     $inner = Get-ChildItem -LiteralPath $expand -Directory | Select-Object -First 1
     if (-not $inner) { throw "unexpected zip layout in $expand" }
+    if (Test-Path -LiteralPath $SkillDest) {
+        Remove-Item -Recurse -Force -LiteralPath $SkillDest
+    }
     Move-Item -LiteralPath $inner.FullName -Destination $SkillDest
     Remove-Item -Recurse -Force $expand
     Remove-Item -Force $tmp
