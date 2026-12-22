@@ -54,7 +54,7 @@ D:\cad-agents\venv-solidworks\Scripts\python.exe D:\cad-agents\dsh-skills\solidw
 **Set `SW_MCP_DISCOVERY=search` on the SolidWorks server** (every route above does this for you; this is
 the manual step). Upstream defaults to it since 2026-10-29, so an unconfigured client already gets the
 three entry tools; setting it explicitly keeps that true if upstream ever changes the default back.
-Without it the client carries all 66 tool schemas — 23,411 tokens — in every request.
+Without it the client carries all 72 tool schemas — 26,062 tokens — in every request.
 
 **Register both servers with your client.** dsh reads `~/.dsh/cordis.patch.yml` — copy this repository's
 `cordis.patch.yml` there. It inserts one row — this package — and the plugin registers the servers itself,

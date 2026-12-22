@@ -1,8 +1,11 @@
 # Patches
 
-Two upstream defects are fixed here until the pull requests land. Both are
-**silent**: nothing raises, nothing appears in the return value, and the damage
-only shows in the drawing or in a file read back later.
+One upstream AutoCAD defect is fixed across two targeted patches until the pull
+request lands. It is **silent**: nothing raises, nothing appears in the return
+value, and the damage only shows in the drawing or in a file read back later.
+
+The earlier SolidWorks `sw-edge-length-diameter` patch was fixed upstream in PR
+#69 (`07704974cbff`, v2.2.0) and retired here.
 
 `apply_patches.py` runs after the upstream pieces are installed. It is safe to
 run repeatedly: each patch carries a marker, and a patch whose anchor text has
@@ -19,32 +22,13 @@ python patches\apply_patches.py
 `install.ps1` runs it as step 6b, and `bootstrap.ps1` reports it as
 `upstream-patches`, repairing it like any other missing item.
 
-## sw-edge-length-diameter
+## Retired: `sw-edge-length-diameter`
 
-- **Target:** `dsh-skills/solidworks-automation/scripts/sw_edge_select.py`
-- **Upstream:** <https://github.com/wzyn20051216/solidworks-automation-skill/pull/67>
-- **Symptom:** `describe_edge` returned `length_mm: null` and `diameter_mm: null`
-  for every edge, so `select_edges({"diameter_mm": 60})` rejected everything with
-  "diameter unknown" and `min_length_mm` rejected everything.
-
-Two API mistakes:
-
-| field | was | is |
-|---|---|---|
-| `length_mm` | `edge.GetLength` — `IEdge` has no such member | `ICurve.GetLength3(startParam, endParam)` |
-| `diameter_mm` | `curve_params[6]` treated as a radius | `ICurve.CircleParams[6] * 2` |
-
-`GetCurveParams2` returns `[start.xyz, end.xyz, startParam, endParam, ...]` — 11
-values on 2025 SP5 — so index 6 is a parameter, not a radius.
-
-Getting there needed one workaround: `edge.GetCurve` raises
-`DISP_E_MEMBERNOTFOUND` through pywin32's attribute path even though the member
-exists (`dispid 1`), while `GetCurveParams2` and `GetTwoAdjacentFaces2` on the
-same edge work. The patch invokes the dispid directly and wraps the result with
-`dynamic.Dispatch`; the normal path is still tried first.
-
-Verified on a 45-edge part: 45 errors → 0, 27 diameters, 45 lengths;
-`diameter_mm=60` selects exactly 2 edges with length 188.495559 mm (π×60).
+Fixed upstream in
+[wzyn20051216/solidworks-automation-skill#69](https://github.com/wzyn20051216/solidworks-automation-skill/pull/69)
+(included in the pinned v2.2.0 commit `07704974cbff`). Removed from `PATCHES`
+in `apply_patches.py` so the script no longer matches upstream's own
+`_edge_curve` helper and reports a misleading `OK`.
 
 ## acad-dimension-rotation
 

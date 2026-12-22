@@ -1,4 +1,4 @@
-#requires -Version 5.1
+﻿#requires -Version 5.1
 <#
 .SYNOPSIS
   Install CAD agent MCP servers (AutoCAD + SolidWorks) for dsh / Codex.
@@ -10,7 +10,7 @@
   - Creates a directory junction  ~/.dsh/skills -> <BaseDir>\dsh-skills
     so dsh auto-discovers the skill from its default scan path while the
     files physically live on the data drive
-    (2 meta-tools instead of 66: ~256 tokens idle instead of ~23.4k)
+    (6 + 3 entry tools instead of 260 + 72: ~1,741 tokens idle instead of ~105.6k)
   - Copies this package to <BaseDir>\dsh-sw-cad and registers it as a bundle in
     a dsh profile (<profile>/package.json: dependencies + dsh.profile.bundles),
     then runs pnpm install there. The plugin registers the two MCP servers
@@ -47,9 +47,9 @@ param(
     [string]$DshProfile = "desktop",
     # Pinned upstream versions. Defaults match lib/upstream.json, which is the
     # pair this bundle was validated against; changing them is deliberate.
-    [string]$AutocadVersion = "1.6.0",
-    [string]$SkillRef = "2750ac0892fa2854a4495a296ba238a2f2baa83d",
-    [string]$SkillZipSha256 = "ad59059e30ce38472ff1609e25dc0aa2becf8b8afd441fd1db9a0d4baae94abf",
+    [string]$AutocadVersion = "1.9.0",
+    [string]$SkillRef = "07704974cbff9ce2714df031b9f19054a069ebea",
+    [string]$SkillZipSha256 = "46ab69cf62fd57ccd310c0757c646b0c41249702be5574528090d89488a3df91",
     [string]$DeliverVersion = "1.1.1"
 )
 
@@ -404,9 +404,9 @@ Write-Host " Install complete. Everything heavy is on $BaseDir."
 Write-Host "   Skills (on-demand entry):"
 Write-Host "     - solidworks-automation  (script-based, any COM-capable SW)"
 Write-Host "     - autocad-mcp-pro        (MCP discovery mode, any COM-capable AutoCAD)"
-Write-Host "   AutoCAD MCP : $acadExe   (2 meta-tools, ~256 tokens idle)"
+Write-Host "   AutoCAD MCP : $acadExe   (6 entry tools, ~1,267 tokens idle)"
 Write-Host "   SW MCP      : $pySw $swServer   (3 discovery entries, ~474 tokens idle)"
-Write-Host "                 SW_MCP_DISCOVERY=search; full mode is 66 tools, ~23.4k tokens"
+Write-Host "                 SW_MCP_DISCOVERY=search; full mode is 72 tools, ~26.1k tokens"
 if ($BundleLink) {
     Write-Host "   dsh profile : $DshProfile  (bundle dsh-sw-cad -> $BundleLink)"
     Write-Host "                 The plugin adds the two MCP servers when dsh loads it."

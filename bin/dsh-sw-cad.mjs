@@ -168,6 +168,7 @@ function serveSolidworks(layout) {
   const env = {
     ...process.env,
     SW_MCP_DISCOVERY: "search",
+    SW_AUTO_INSTALL_DEPENDENCIES: "off",
     PYTHONUTF8: "1",
     PYTHONIOENCODING: "utf-8",
     NO_COLOR: "1",

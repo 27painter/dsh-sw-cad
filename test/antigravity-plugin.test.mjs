@@ -164,7 +164,7 @@ const healthy = preflight.buildHookPayload({
   ].join("\n"),
   stdout: [
     "  [OK     ] python                 3.12 at C:\\Python312\\python.exe",
-    "  [OK     ] autocad-mcp-pro        v1.6.0",
+    "  [OK     ] autocad-mcp-pro        v1.9.0",
     "Everything is in place.",
   ].join("\n"),
 });

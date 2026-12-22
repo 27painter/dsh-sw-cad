@@ -139,8 +139,8 @@ for (const envVar of [
 }
 
 const acadSkill = readText("skills/autocad-mcp-pro/SKILL.md");
-assert.match(acadSkill, /365 token/, "SKILL.md idle token count must match README (365)");
-assert.doesNotMatch(acadSkill, /356 token/, "SKILL.md must not retain stale 356 token typo");
+assert.match(acadSkill, /1,267 token/, "SKILL.md idle token count must match README (1,267)");
+assert.doesNotMatch(acadSkill, /365 token|356 token/, "SKILL.md must not retain stale 365/356 token counts");
 const cordisPatch = readText("cordis.patch.yml");
 assert.match(cordisPatch, /SW_MCP_DISCOVERY=search/, "cordis.patch.yml must describe upstream discovery");
 assert.doesNotMatch(cordisPatch, /discovery shim/i, "cordis.patch.yml must not mention removed shim");
@@ -183,11 +183,11 @@ const mutations = [
     u.cadDeliver.version = "9.9.9";
     assertPinsAligned(u, installText, bootstrapText);
   },
-  () => assertPinsAligned(upstream, installText.replace('$AutocadVersion = "1.6.0"', '$AutocadVersion = "9.9.9"'), bootstrapText),
+  () => assertPinsAligned(upstream, installText.replace(`$AutocadVersion = "${upstream.autocadMcp.version}"`, '$AutocadVersion = "9.9.9"'), bootstrapText),
   () => assertPinsAligned(upstream, installText.replace(upstream.solidworksSkill.commit, "9.9.9"), bootstrapText),
   () => assertPinsAligned(upstream, installText.replace(upstream.solidworksSkill.zipSha256, "9.9.9"), bootstrapText),
   () => assertPinsAligned(upstream, installText.replace(`$DeliverVersion = "${upstream.cadDeliver.version}"`, '$DeliverVersion = "9.9.9"'), bootstrapText),
-  () => assertPinsAligned(upstream, installText, bootstrapText.replace('$AutocadVersion = "1.6.0"', '$AutocadVersion = "9.9.9"')),
+  () => assertPinsAligned(upstream, installText, bootstrapText.replace(`$AutocadVersion = "${upstream.autocadMcp.version}"`, '$AutocadVersion = "9.9.9"')),
   () => assertPinsAligned(upstream, installText, bootstrapText.replace(upstream.solidworksSkill.commit, "9.9.9")),
   () => assertPinsAligned(upstream, installText, bootstrapText.replace(upstream.solidworksSkill.zipSha256, "9.9.9")),
   () => assertPinsAligned(upstream, installText, bootstrapText.replace(`$DeliverVersion = "${upstream.cadDeliver.version}"`, '$DeliverVersion = "9.9.9"')),
@@ -351,27 +351,30 @@ try {
         { cwd: root, env: layoutEnv, encoding: "utf8" },
       );
 
+    const acadPinRe = upstream.autocadMcp.version.replace(/\./g, "\\.");
+    const swPinShort = upstream.solidworksSkill.commit.slice(0, 12);
+
     const bootOk = runBootCheck();
-    assert.match(bootOk.stdout, /\[OK\s+\] autocad-mcp-pro\s+v1\.6\.0 \(pinned\)/);
-    assert.match(bootOk.stdout, /\[OK\s+\] sw-skill\s+2750ac0892fa \(pinned\)/);
+    assert.match(bootOk.stdout, new RegExp(`\\[OK\\s+\\] autocad-mcp-pro\\s+v${acadPinRe} \\(pinned\\)`));
+    assert.match(bootOk.stdout, new RegExp(`\\[OK\\s+\\] sw-skill\\s+${swPinShort} \\(pinned\\)`));
 
     writePipStub("9.9.9");
     const bootAcadMismatch = runBootCheck();
     assert.equal(bootAcadMismatch.status, 1);
-    assert.match(bootAcadMismatch.stdout, /\[WARN\s+\] autocad-mcp-pro\s+v9\.9\.9 != pinned v1\.6\.0/);
+    assert.match(bootAcadMismatch.stdout, new RegExp(`\\[WARN\\s+\\] autocad-mcp-pro\\s+v9\\.9\\.9 != pinned v${acadPinRe}`));
     writePipStub(upstream.autocadMcp.version);
 
     writePinFile("9999999999999999999999999999999999999999");
     const bootSkillMismatch = runBootCheck();
     assert.equal(bootSkillMismatch.status, 1);
-    assert.match(bootSkillMismatch.stdout, /\[WARN\s+\] sw-skill\s+commit 999999999999 != pinned 2750ac0892fa/);
+    assert.match(bootSkillMismatch.stdout, new RegExp(`\\[WARN\\s+\\] sw-skill\\s+commit 999999999999 != pinned ${swPinShort}`));
 
     const docSkillWarn = spawnSync(process.execPath, [cli, "doctor", "--plugin", "--soft"], {
       cwd: root,
       env: layoutEnv,
       encoding: "utf8",
     });
-    assert.match(docSkillWarn.stderr, /WARN sw-skill 999999999999 != pinned 2750ac0892fa/);
+    assert.match(docSkillWarn.stderr, new RegExp(`WARN sw-skill 999999999999 != pinned ${swPinShort}`));
 
     // (d) P2-13 doctor host labels: Antigravity vs Codex vs manual/dsh.
     const hostEnv = { ...layoutEnv };

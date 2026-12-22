@@ -6,7 +6,7 @@ metadata: { "os": ["win32"], "requires": { "anyBins": ["python", "py"], "pythonP
 
 # SolidWorks 自动化技能
 
-本技能是 Codex 插件里的入口。完整的上游技能、66 个 Python 模块和 `mcp-server/server.py` 由
+本技能是 Codex 插件里的入口。完整的上游技能、72 个 MCP 工具 / 97 个 Python 脚本和 `mcp-server/server.py` 由
 `dsh-sw-cad serve solidworks` 在首次使用时安装到本机，不随插件重复分发。
 
 ## 定位上游技能
@@ -56,7 +56,7 @@ SolidWorks MCP 使用 discovery 模式，只常驻三个入口工具：
 1. SolidWorks 必须由同一 Windows 用户启动，agent 与应用的完整性级别也要一致。
 2. 复杂任务先给建模步骤和关键尺寸，确认后再批量调用。
 3. 每次保存后核对活动文档、单位、实体数和关键尺寸。
-4. 交付前导出 STEP 和四视图/审阅报告，再运行交付门禁：
+4. 交付前导出 STEP 和四视图/审阅报告，再运行交付门禁（上游 CAD Studio 的 reviewer gate / `reviewer_gate.py` 不由本插件调用，交付判定以 `dsh-sw-cad deliver` 为准）：
 
 ```powershell
 node "<插件根目录>\bin\dsh-sw-cad.mjs" deliver <输出目录> --require step

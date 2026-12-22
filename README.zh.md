@@ -24,15 +24,15 @@ dsh-sw-cad deliver D:\work\part-001 --require drawing,pdf
 
 | 部分 | 是什么 | 来自哪里 |
 |---|---|---|
-| `autocad` MCP 服务器 | 242 个工具藏在检索入口后面，COM 或无头 ezdxf | 上游 [U-C4N/Autocad-MCP](https://github.com/U-C4N/Autocad-MCP)，PyPI 安装，版本钉死 |
-| `solidworks` MCP 服务器 | 66 个工具藏在检索入口后面，COM | 上游 [wzyn20051216/solidworks-automation-skill](https://github.com/wzyn20051216/solidworks-automation-skill)，安装时克隆，commit 钉死 |
-| `solidworks-automation` 技能 | 66 个 Python 模块：`sw_*.py` COM 封装、OCCT/FEA/DFM、GB/T 出图子技能 | 同上 |
+| `autocad` MCP 服务器 | 260 个工具（`full` 下启用 255 个）藏在检索入口后面，COM 或无头 ezdxf | 上游 [U-C4N/Autocad-MCP](https://github.com/U-C4N/Autocad-MCP)，PyPI 安装，版本钉死 |
+| `solidworks` MCP 服务器 | 72 个工具藏在检索入口后面，COM | 上游 [wzyn20051216/solidworks-automation-skill](https://github.com/wzyn20051216/solidworks-automation-skill)，安装时克隆，commit 钉死 |
+| `solidworks-automation` 技能 | 72 个 MCP 工具 / 97 个 Python 脚本：`sw_*.py` COM 封装、OCCT/FEA/DFM、GB/T 出图子技能 | 同上 |
 | `autocad-mcp-pro` 技能 | 怎么驱动 AutoCAD MCP：图层纪律、ISO 7200 标题栏、真实标注实体、交付门禁 | **本仓库写的**——上游没有 AutoCAD 技能 |
 | `dsh-sw-cad` CLI | install、doctor、where、serve、**deliver**、**mode** | **本仓库写的** |
 | Codex 插件壳 | `.codex-plugin/plugin.json`、`.mcp.json`、两个按需技能、只读 `SessionStart` 预检 | **本仓库写的** |
 | Antigravity 插件壳 | `.antigravity-plugin/plugin.json`、`mcp_config.json`、根 `hooks.json` 与 `scripts/antigravity-preflight.mjs`（复用 `skills/` 与 `assets/icon.png`） | **本仓库写的** |
 | `deliver` 判定与取值表 | 离线核查 DXF/DWG/PDF/STEP/review 报告，以及半交付取值表（配合、材料牌号、热处理、表面处理、Ra 数系）；本仓库不再持有副本 | 上游 [27painter/cad-deliver-mcp](https://github.com/27painter/cad-deliver-mcp)，PyPI 安装，版本钉死在 `1.1.1` |
-| `patches/` | 两个上游缺陷的修复，已向上游提 PR | **本仓库写的** |
+| `patches/` | 一个上游 AutoCAD 缺陷的 2 处定点补丁，已向上游提 PR #16 | **本仓库写的** |
 
 上游代码不 vendor。安装器去拉 PyPI 包、按钉死的 commit 克隆技能，所以代码归属仍在上游，你拿到的是它
 当前的版本。
@@ -264,19 +264,19 @@ dsh-sw-cad deliver D:\work\part-001 --profile half   # 单次覆盖
 ## 上下文成本
 
 工具 schema 在第一次请求之前就要付钱。两个服务器都把目录藏在各自的 discovery 模式后面，客户端拿到的是
-每个服务器两三个入口工具，而不是整本目录：
+少数几个入口工具，而不是整本目录：
 
 | 服务器 | 入口工具 | 常驻成本 | 后面的目录 |
 |---|---:|---:|---|
-| `autocad` | 2（`search_tools`、`call_tool`） | 365 token | 242 个工具，按关键词检索 |
-| `solidworks` | 3（`sw_search_tools`、`sw_describe_tool`、`sw_call_tool`） | 474 token | 66 个工具（50 个 `solidworks_*`、14 个 `cadstudio_*`、2 个 `design_*`） |
+| `autocad` | 6（`search_tools`、`describe_tool`、`call_tool` + `cad_batch`、`drawing_info`、`entity_list`） | 1,267 token | 260 个工具（启用 255 个），按关键词检索 |
+| `solidworks` | 3（`sw_search_tools`、`sw_describe_tool`、`sw_call_tool`） | 474 token | 72 个工具（54 个 `solidworks_*`、16 个 `cadstudio_*`、2 个 `design_*`） |
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/token-cost-dark.svg">
-  <img alt="常驻上下文成本：AutoCAD 直连 83,732 token，SolidWorks 直连 23,411，两个一起 107,143，本插件 839" src="docs/token-cost-light.svg">
+  <img alt="常驻上下文成本：AutoCAD 直连 79,553 token，SolidWorks 直连 26,062，两个一起 105,615，本插件 1,741" src="docs/token-cost-light.svg">
 </picture>
 
-直连两个服务器，第一次请求前要付 107,143 token；走这个插件是 839，砍掉 99.2%。两边量法一致：抓
+直连两个服务器，第一次请求前要付 105,615 token；走这个插件是 1,741，砍掉 98.4%。两边量法一致：抓
 `tools/list` 在网线上的字节，用 `cl100k_base` 数。
 
 ```
@@ -284,10 +284,10 @@ dsh-sw-cad deliver D:\work\part-001 --profile half   # 单次覆盖
    │
    ├─ dsh / Codex / Antigravity 按 SKILL.md 的 description 懒加载技能
    │      ├─ solidworks-automation → sw_*.py → COM → SolidWorks
-   │      └─ autocad-mcp-pro       → search_tools / call_tool → MCP → AutoCAD
+   │      └─ autocad-mcp-pro       → search_tools / describe_tool / call_tool → MCP → AutoCAD
    │
    └─ MCP 服务器（cordis.patch.yml / Codex .mcp.json / Antigravity mcp_config.json）
-          ├─ autocad    上游 discovery，2 个入口工具
+          ├─ autocad    上游 discovery，6 个入口工具
           └─ solidworks 上游 discovery，3 个入口工具
 ```
 
@@ -333,6 +333,20 @@ Codex 插件壳已经从本仓库的本地 marketplace 装进隔离的 `CODEX_HO
 - **回归保护**：`test/pins-and-paths.test.mjs` 的 `doctor` pin 断言与两处 pin 变异用例改为从 `lib/upstream.json`
   推导，下次升级不会再因为写死的旧版本号而假红。
 
+3.4.0 新增验证记录：
+- **上游钉版升级**：`autocad-mcp-pro` `1.6.0` → **`1.9.0`**，`solidworks-automation-skill`
+  `2750ac0892fa` → **`07704974cbff`**（v2.2.0，完整 commit zip SHA-256 `46ab69cf62fd…`），`cad-deliver-mcp`
+  保持 `1.1.1` 不变。已在隔离临时 `BaseDir`（`test_sw_edge_select.py` 52 passed）与真实 `D:\cad-agents`
+  （`doctor --plugin` 全绿、`apply_patches.py --check` 2 项 `[OK]` 无漂移、`npm run test:serve` 返回 `6 + 3`
+  入口、`npm test` 5 套件全绿）双侧验证通过。
+- **补丁与环境**：退役 `sw-edge-length-diameter`（上游 PR #69 已修）；修正 `acad-dimension-rotation` 锚点为
+  `class ComBackend(ComCheckpoints, AutoCADBackend):`；在 `lib/index.js` 与 `bin/dsh-sw-cad.mjs` 两处加入
+  `SW_AUTO_INSTALL_DEPENDENCIES: "off"`。
+- **重测上下文成本（`cl100k_base`，原始 `tools/list` 行）**：AutoCAD 6 入口 **1,267** token（全量 256 列出 /
+  260 总计 **79,553**）；SolidWorks 3 入口 **474**（全量 72 **26,062**）；合计 **1,741** vs **105,615**
+  （砍掉 **98.4%**）。
+- **说明**：本次自动化未执行 AutoCAD 2027 / SolidWorks 2026 真机 GUI 回归。
+
 ## 环境变量
 
 | 变量名 | 作用 | 默认值 |
@@ -362,7 +376,7 @@ Codex 插件壳已经从本仓库的本地 marketplace 装进隔离的 `CODEX_HO
 | AutoCAD 截图是空白 | 窗口被隐藏或最小化了。几何仍然可以用 API 核 |
 | `sw_call_tool` 说工具名不认识 | 它只认目录里的名字，先跑 `sw_search_tools` |
 | `sw_search_tools` 搜不出东西 | 服务器在 `full` 模式，没有检索入口——检查 `SW_MCP_DISCOVERY` |
-| 某个尺寸量出来是 0.0，或边长是 null | 上游补丁没打上：`python patches\apply_patches.py --check` |
+| 某个尺寸量出来是 0.0 | 上游 AutoCAD 补丁没打上：`python patches\apply_patches.py --check` |
 | `deliver` 判你一张自认为没问题的图失败 | 看失败项的 id，每一项都写了它找什么、找到什么 |
 
 ## 验证安装
@@ -372,7 +386,7 @@ dsh-sw-cad doctor                              # 只读，缺东西退出码 1
 dsh-sw-cad where                               # 服务器会用到的每个路径
 dsh --profile headless --dump-config           # dsh 看见两条记录
 python patches\apply_patches.py --check        # 只读，补丁漂了退出码 1
-npm run test:serve                             # JSON-RPC 握手，应为 2 + 3 个入口工具
+npm run test:serve                             # JSON-RPC 握手，应为 6 + 3 个入口工具
 npm test                                       # dsh 注册、Codex/Antigravity manifest 与交付检查用例
 node ./scripts/antigravity-preflight.mjs       # 输出 Antigravity SessionStart 所需的 injectSteps JSON
 agy plugin validate ./                         # 非 strict 校验 Antigravity 清单（已装 agy 时）
@@ -387,14 +401,15 @@ codex mcp get solidworks
 
 | 部分 | 来源 | 许可证 |
 |---|---|---|
-| AutoCAD MCP 服务器 | [U-C4N/Autocad-MCP](https://github.com/U-C4N/Autocad-MCP)，PyPI 装，钉在 1.6.0 | MIT |
+| AutoCAD MCP 服务器 | [U-C4N/Autocad-MCP](https://github.com/U-C4N/Autocad-MCP)，PyPI 装，钉在 1.9.0 | MIT |
 | SolidWorks 技能 + MCP 服务器 | [wzyn20051216/solidworks-automation-skill](https://github.com/wzyn20051216/solidworks-automation-skill)，按钉死的 commit 克隆 | MIT |
 | `deliver` 判定与标准取值表 | [27painter/cad-deliver-mcp](https://github.com/27painter/cad-deliver-mcp)，PyPI 装，钉在 1.1.1 | MIT |
 | AutoCAD 技能、CLI、安装器、`deliver` 壳、`patches/`、本 README | 本仓库 | MIT |
 
-**"不碰上游"有一个刻意的例外**：`patches/` 装着两个上游缺陷的修复，它们都不报错——竖向线性标注量出来是
-0.0，每条边的直径和长度都返回 null。两个都已向上游提 PR；在合并之前，`install.ps1` 会把补丁打到已安装的
-副本上，`apply_patches.py --check` 报告是否漂移。详见 [`patches/README.md`](patches/README.md) 与
+**"不碰上游"有一个刻意的例外**：`patches/` 装着一个上游 AutoCAD 缺陷的 2 处定点补丁（竖向线性标注量出来是
+0.0、角度扫掠方向差异），已向上游提 PR #16；在合并之前，`install.ps1` 会把补丁打到已安装的副本上，
+`apply_patches.py --check` 报告是否漂移。此前 SolidWorks 选边长度/直径补丁已在上游 PR #69（v2.2.0，
+`07704974cbff`）修复并退役。详见 [`patches/README.md`](patches/README.md) 与
 [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md)。
 
 ## 许可证

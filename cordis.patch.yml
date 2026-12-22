@@ -8,7 +8,7 @@
 # servers are installed (installing them once if they are not), and registers two
 # @deepseek-ai/dsh-mcp-client rows with absolute paths:
 #
-#   autocad     -> autocad-mcp-pro 1.6.0, DISCOVERY_MODE=search
+#   autocad     -> autocad-mcp-pro 1.9.0, DISCOVERY_MODE=search (6 entry tools)
 #   solidworks  -> upstream server with SW_MCP_DISCOVERY=search (3 entry tools)
 #
 # Versions are pinned in lib/upstream.json. If the upstream cannot be installed

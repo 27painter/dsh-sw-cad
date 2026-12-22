@@ -25,15 +25,15 @@ dsh-sw-cad deliver D:\work\part-001 --require drawing,pdf
 
 | Part | What it is | Where it comes from |
 |---|---|---|
-| `autocad` MCP server | 242 tools behind a search entry, COM or headless ezdxf | upstream [U-C4N/Autocad-MCP](https://github.com/U-C4N/Autocad-MCP), from PyPI, pinned |
-| `solidworks` MCP server | 66 tools behind a search entry, COM | upstream [wzyn20051216/solidworks-automation-skill](https://github.com/wzyn20051216/solidworks-automation-skill), cloned at install, pinned |
-| `solidworks-automation` skill | 66 Python modules: `sw_*.py` COM wrappers, OCCT/FEA/DFM, GB/T drawing sub-skill | same upstream |
+| `autocad` MCP server | 260 tools (255 enabled in `full`) behind a search entry, COM or headless ezdxf | upstream [U-C4N/Autocad-MCP](https://github.com/U-C4N/Autocad-MCP), from PyPI, pinned |
+| `solidworks` MCP server | 72 tools behind a search entry, COM | upstream [wzyn20051216/solidworks-automation-skill](https://github.com/wzyn20051216/solidworks-automation-skill), cloned at install, pinned |
+| `solidworks-automation` skill | 72 MCP tools / 97 Python scripts: `sw_*.py` COM wrappers, OCCT/FEA/DFM, GB/T drawing sub-skill | same upstream |
 | `autocad-mcp-pro` skill | How to drive the AutoCAD MCP: layer discipline, ISO 7200 title block, real dimension entities, the delivery gate | **authored here** — upstream ships no AutoCAD skill |
 | `dsh-sw-cad` CLI | install, doctor, where, serve, **deliver**, **mode** | **authored here** |
 | Codex plugin shell | `.codex-plugin/plugin.json`, `.mcp.json`, two lazy skills, and a read-only `SessionStart` preflight | **authored here** |
 | Antigravity plugin shell | `.antigravity-plugin/plugin.json`, `mcp_config.json`, root `hooks.json`, and `scripts/antigravity-preflight.mjs` (reuses `skills/` and `assets/icon.png`) | **authored here** |
 | `deliver` checker & value table | Offline verification for DXF/DWG/PDF/STEP/review reports and the half-delivery value table (fits, material grades, heat and surface treatment, Ra series); no copy is kept in this repository | upstream [27painter/cad-deliver-mcp](https://github.com/27painter/cad-deliver-mcp), from PyPI, pinned to `1.1.1` |
-| `patches/` | Two upstream defects fixed, offered upstream as PRs | **authored here** |
+| `patches/` | One upstream AutoCAD defect fixed across two targeted patches, offered upstream as PR #16 | **authored here** |
 
 Nothing upstream is vendored. The installer fetches the PyPI packages and clones the skill at a pinned
 commit, so upstream keeps ownership of its code and you get its current release.
@@ -293,30 +293,30 @@ is not full compliance**, and the report says so instead of letting the two be c
 ## What it costs in context
 
 Tool schemas are paid for before the first request. Both servers hide their catalogs behind their own
-discovery mode, so the client carries two entry tools per server instead of the whole catalog:
+discovery mode, so the client carries a small set of entry tools instead of the whole catalog:
 
 | Server | Entry tools | Idle cost | Catalog behind it |
 |---|---:|---:|---|
-| `autocad` | 2 (`search_tools`, `call_tool`) | 365 tokens | 242 tools, searched by keyword |
-| `solidworks` | 3 (`sw_search_tools`, `sw_describe_tool`, `sw_call_tool`) | 474 tokens | 66 tools (50 `solidworks_*`, 14 `cadstudio_*`, 2 `design_*`) |
+| `autocad` | 6 (`search_tools`, `describe_tool`, `call_tool` + `cad_batch`, `drawing_info`, `entity_list`) | 1,267 tokens | 260 tools (255 enabled), searched by keyword |
+| `solidworks` | 3 (`sw_search_tools`, `sw_describe_tool`, `sw_call_tool`) | 474 tokens | 72 tools (54 `solidworks_*`, 16 `cadstudio_*`, 2 `design_*`) |
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/token-cost-dark.svg">
-  <img alt="Idle context cost: AutoCAD direct 83,732 tokens, SolidWorks direct 23,411, both together 107,143, this kit 839" src="docs/token-cost-light.svg">
+  <img alt="Idle context cost: AutoCAD direct 79,553 tokens, SolidWorks direct 26,062, both together 105,615, this kit 1,741" src="docs/token-cost-light.svg">
 </picture>
 
-Connected directly the two servers cost 107,143 tokens before the first request; through this kit, 839 —
-a 99.2% cut. Both sides measured the same way: `tools/list` bytes on the wire, counted with `cl100k_base`.
+Connected directly the two servers cost 105,615 tokens before the first request; through this kit, 1,741 —
+a 98.4% cut. Both sides measured the same way: `tools/list` bytes on the wire, counted with `cl100k_base`.
 
 ```
 you speak natural language
    │
    ├─ dsh / Codex / Antigravity loads a skill by its SKILL.md description
    │      ├─ solidworks-automation → sw_*.py → COM → SolidWorks
-   │      └─ autocad-mcp-pro       → search_tools / call_tool → MCP → AutoCAD
+   │      └─ autocad-mcp-pro       → search_tools / describe_tool / call_tool → MCP → AutoCAD
    │
    └─ MCP servers (cordis.patch.yml / Codex .mcp.json / Antigravity mcp_config.json)
-          ├─ autocad    upstream discovery, 2 entry tools
+          ├─ autocad    upstream discovery, 6 entry tools
           └─ solidworks upstream discovery, 3 entry tools
 ```
 
@@ -366,6 +366,20 @@ In 3.3.3:
 - **Regression coverage**: `test/pins-and-paths.test.mjs` now derives the expected `doctor` pin line and the two
   pin-mutation cases from `lib/upstream.json`, so the assertion cannot go stale on the next bump.
 
+In 3.4.0:
+- **Upstream pin bumps**: `autocad-mcp-pro` `1.6.0` → **`1.9.0`**, `solidworks-automation-skill`
+  `2750ac0892fa` → **`07704974cbff`** (v2.2.0; full-commit zip SHA-256 `46ab69cf62fd…`), `cad-deliver-mcp`
+  unchanged at `1.1.1`. Verified on both an isolated `BaseDir` install (`test_sw_edge_select.py` 52 passed)
+  and the real `D:\cad-agents` install (`doctor --plugin` clean, `apply_patches.py --check` 2 `[OK]` with 0
+  drift, `npm run test:serve` `6 + 3` entry tools, and `npm test` green across all 5 suites).
+- **Patch & env updates**: retired `sw-edge-length-diameter` (fixed upstream in PR #69), updated
+  `acad-dimension-rotation` anchor to `class ComBackend(ComCheckpoints, AutoCADBackend):`, and added
+  `SW_AUTO_INSTALL_DEPENDENCIES: "off"` in both `lib/index.js` and `bin/dsh-sw-cad.mjs`.
+- **Re-measured context cost (`cl100k_base`, raw `tools/list` line)**: AutoCAD 6 entry tools = **1,267**
+  tokens (full 256 listed / 260 total = **79,553**); SolidWorks 3 entry tools = **474** (full 72 = **26,062**);
+  combined **1,741** vs **105,615** (**98.4%** cut).
+- **Note**: live GUI COM regressions for AutoCAD 2027 and SolidWorks 2026 were not run in this automated pass.
+
 ## Environment variables
 
 | Variable | Effect | Default |
@@ -395,7 +409,7 @@ In 3.3.3:
 | AutoCAD screenshot is blank | The window is hidden or minimised. Geometry is still verifiable through the API |
 | `sw_call_tool` rejects a name | It only accepts names from the catalog; run `sw_search_tools` first |
 | `sw_search_tools` returns nothing useful | The server is in `full` mode, so there is no search entry — check `SW_MCP_DISCOVERY` |
-| A dimension measures 0.0, or an edge length is null | The upstream patches are not applied: `python patches\apply_patches.py --check` |
+| A dimension measures 0.0 | The upstream AutoCAD patches are not applied: `python patches\apply_patches.py --check` |
 | `deliver` fails on a drawing you believe is fine | Read the failing check id — each one names what it looked for and what it found |
 
 ## Verify an install
@@ -405,7 +419,7 @@ dsh-sw-cad doctor                              # read-only, exit 1 when somethin
 dsh-sw-cad where                               # every path the servers will use
 dsh --profile headless --dump-config           # dsh sees both rows
 python patches\apply_patches.py --check        # read-only, exit 1 when a patch drifted
-npm run test:serve                             # JSON-RPC handshake, expects 2 + 3 entry tools
+npm run test:serve                             # JSON-RPC handshake, expects 6 + 3 entry tools
 npm test                                       # dsh wiring, Codex + Antigravity manifests, and delivery cases
 node ./scripts/antigravity-preflight.mjs       # JSON injectSteps output for Antigravity SessionStart
 agy plugin validate ./                         # non-strict Antigravity manifest check (when agy is installed)
@@ -420,16 +434,17 @@ codex mcp get solidworks
 
 | Part | Origin | License |
 |---|---|---|
-| AutoCAD MCP server | [U-C4N/Autocad-MCP](https://github.com/U-C4N/Autocad-MCP), from PyPI, pinned to 1.6.0 | MIT |
+| AutoCAD MCP server | [U-C4N/Autocad-MCP](https://github.com/U-C4N/Autocad-MCP), from PyPI, pinned to 1.9.0 | MIT |
 | SolidWorks skill + MCP server | [wzyn20051216/solidworks-automation-skill](https://github.com/wzyn20051216/solidworks-automation-skill), cloned at a pinned commit | MIT |
 | Delivery checker & standards table | [27painter/cad-deliver-mcp](https://github.com/27painter/cad-deliver-mcp), from PyPI, pinned to 1.1.1 | MIT |
 | AutoCAD skill, CLI, installer, `deliver` wrapper, `patches/`, this README | this repository | MIT |
 
-**One deliberate exception to "we do not touch upstream":** `patches/` carries two fixes for upstream
-defects that fail silently — a vertical linear dimension measures 0.0, and every edge's diameter and length
-come back null. Both are open as pull requests upstream; until they land, `install.ps1` applies them to the
-installed copies and `apply_patches.py --check` reports drift. See [`patches/README.md`](patches/README.md)
-and [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
+**One deliberate exception to "we do not touch upstream":** `patches/` carries two targeted patches for
+one upstream AutoCAD defect that fails silently — a vertical linear dimension measures 0.0 (offered upstream
+as PR #16). Until it lands, `install.ps1` applies them to the installed copies and `apply_patches.py --check`
+reports drift. The earlier SolidWorks edge-length/diameter patch was fixed upstream in PR #69 (v2.2.0,
+`07704974cbff`) and retired here. See [`patches/README.md`](patches/README.md) and
+[`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
 
 ## License
 

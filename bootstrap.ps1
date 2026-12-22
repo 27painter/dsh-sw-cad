@@ -52,9 +52,9 @@ param(
     [switch]$NoDshPatch,
     [string]$DshProfile = "desktop",
     [switch]$Force,
-    [string]$AutocadVersion = "1.6.0",
-    [string]$SkillRef = "2750ac0892fa2854a4495a296ba238a2f2baa83d",
-    [string]$SkillZipSha256 = "ad59059e30ce38472ff1609e25dc0aa2becf8b8afd441fd1db9a0d4baae94abf",
+    [string]$AutocadVersion = "1.9.0",
+    [string]$SkillRef = "07704974cbff9ce2714df031b9f19054a069ebea",
+    [string]$SkillZipSha256 = "46ab69cf62fd57ccd310c0757c646b0c41249702be5574528090d89488a3df91",
     [string]$DeliverVersion = "1.1.1"
 )
 

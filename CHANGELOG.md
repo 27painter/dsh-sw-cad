@@ -2,6 +2,22 @@
 
 All notable changes to `dsh-sw-cad` are documented in this file.
 
+## [3.4.0] - 2026-12-22
+
+### Changed
+- **Upstream pin bumps (`lib/upstream.json`, `install.ps1`, `bootstrap.ps1`)**:
+  - `autocad-mcp-pro` `1.6.0` -> **`1.9.0`** (`validated: "2026-12-22"`, 260 catalog tools / 255 enabled in `full`).
+  - `solidworks-automation-skill` `2750ac0892fa` (v2.0.0) -> **`07704974cbff9ce2714df031b9f19054a069ebea`** (v2.2.0, `validated: "2026-12-22"`, 72 MCP tools: 54 `solidworks_*` / 16 `cadstudio_*` / 2 `design_*`, 97 `scripts/*.py`).
+  - `solidworksSkill.zipSha256` updated to **`46ab69cf62fd57ccd310c0757c646b0c41249702be5574528090d89488a3df91`** (measured against the full 40-char commit codeload URL that `install.ps1` downloads; identical file contents to the short-ref zip).
+  - `cad-deliver-mcp` remains pinned at `1.1.1`.
+- **AutoCAD discovery entry surface (`2 -> 6` tools)**: Upstream 1.8.0+ defaults `DISCOVERY_MODE=search` to 6 tools (`drawing_info`, `entity_list`, `cad_batch`, `search_tools`, `call_tool`, `describe_tool`). Updated `test/serve-handshake.mjs` (expects 6, or 3 when `DISCOVERY_PINNED=""`), `cordis.patch.yml`, `README.md` / `README.zh.md`, `skills/autocad-mcp-pro/SKILL.md`, and `docs/token-cost-*.svg`.
+- **Retired `sw-edge-length-diameter` patch (`patches/apply_patches.py`, `patches/README.md`, `THIRD-PARTY-NOTICES.md`)**: Upstream landed PR #69 in v2.2.0 (`07704974cbff`) with its own `_edge_curve` helper; removed `SW_EDGE` from `PATCHES` so `--check` no longer reports a false `OK`.
+- **Fixed `acad-dimension-rotation` anchor (`patches/apply_patches.py`)**: Updated `ACAD_COM.edits[0]` anchor from `class ComBackend(AutoCADBackend):` to `class ComBackend(ComCheckpoints, AutoCADBackend):` to match `autocad-mcp-pro 1.9.0`.
+- **Disabled in-session SW dependency auto-install (`lib/index.js`, `bin/dsh-sw-cad.mjs`)**: Added `SW_AUTO_INSTALL_DEPENDENCIES: "off"` to the SolidWorks MCP env (covered by `test/plugin.test.mjs`).
+- **Re-measured idle context cost (`cl100k_base`, raw `tools/list` line)**: AutoCAD 6 entry tools = **1,267 tokens** (full 256 listed / 260 total = **79,553**); SolidWorks 3 entry tools = **474 tokens** (full 72 tools = **26,062**); combined **1,741** vs **105,615** (**98.4%** cut).
+- **Skill guidance**: Clarified in `skills/autocad-mcp-pro/SKILL.md` that upstream `drawing_deliver` is optional and distinct from `dsh-sw-cad deliver` (the final gate), and noted `LISP_POLICY=read` default on >= 1.8.0; clarified in `skills/solidworks-automation/SKILL.md` that upstream CAD Studio `reviewer_gate.py` is not called by this plugin.
+- **Tests & manifests**: Derived AutoCAD/SolidWorks pin assertions in `test/pins-and-paths.test.mjs` from `lib/upstream.json`, updated the SKILL.md idle token assertion to `1,267 token`, updated `test/antigravity-plugin.test.mjs` mock output to `v1.9.0`, and bumped `package.json`, `package-lock.json`, `.codex-plugin/plugin.json`, and `.antigravity-plugin/plugin.json` to `3.4.0`.
+
 ## [3.3.4] - 2026-12-13
 
 ### Changed

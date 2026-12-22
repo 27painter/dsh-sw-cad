@@ -1,7 +1,7 @@
 // Manual integration check for the two packaged serve entries.
 // Run after the upstream is installed:
 //   node test/serve-handshake.mjs autocad
-// Expected entry tools: autocad=2, solidworks=3.
+// Expected entry tools: autocad=6 (or 3 when DISCOVERY_PINNED=""), solidworks=3.
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/client";
@@ -10,7 +10,8 @@ import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, "..");
 const target = process.argv[2] || "autocad";
-const expected = target === "solidworks" ? 3 : 2;
+const acadExpected = process.env.DISCOVERY_PINNED === "" ? 3 : 6;
+const expected = target === "solidworks" ? 3 : acadExpected;
 
 const transport = new StdioClientTransport({
   command: process.execPath,

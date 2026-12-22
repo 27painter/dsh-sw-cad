@@ -67,6 +67,7 @@ assert.deepEqual(both.registered.map((r) => r.cfg.serverName).sort(), ["autocad"
 const sw = both.registered.find((r) => r.cfg.serverName === "solidworks");
 assert.ok(sw, "solidworks row missing");
 assert.equal(sw.cfg.env.SW_MCP_DISCOVERY, "search", "must ask upstream for discovery mode");
+assert.equal(sw.cfg.env.SW_AUTO_INSTALL_DEPENDENCIES, "off", "must disable in-session pip auto-install");
 assert.ok(sw.cfg.args.length === 1 && sw.cfg.args[0].endsWith("server.py"),
   `the solidworks row should run server.py alone, got: ${JSON.stringify(sw.cfg.args)}`);
 console.log("both installed  ->", both.registered.map((r) => r.cfg.serverName).sort().join(", "));

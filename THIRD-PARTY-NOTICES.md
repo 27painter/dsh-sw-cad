@@ -10,17 +10,17 @@ records what is used, under what terms, and what this package actually adds.
 ### autocad-mcp-pro
 
 - Source: <https://github.com/U-C4N/Autocad-MCP>
-- Version pinned: 1.6.0
+- Version pinned: 1.9.0
 - Licence: MIT
 - Copyright (c) 2026 Umutcan Edizsalan
 
-Installed as a Python package (`pip install autocad-mcp-pro==1.6.0`). Provides the
-AutoCAD MCP server: 242 tools over the COM API, plus an ezdxf backend.
+Installed as a Python package (`pip install autocad-mcp-pro==1.9.0`). Provides the
+AutoCAD MCP server: 260 tools over the COM API, plus an ezdxf backend.
 
 ### solidworks-automation skill
 
 - Source: <https://github.com/wzyn20051216/solidworks-automation-skill>
-- Commit pinned: `2750ac0892fa`
+- Commit pinned: `07704974cbff`
 - Licence: MIT
 - Copyright (c) 2026 SolidWorks Automation Skill Contributors
 
@@ -46,7 +46,7 @@ plugin shells, the discovery-mode configuration, and the documentation. That wor
 what this repository owns.
 
 No upstream code is vendored in this repository, and installed copies are not
-modified except for the two upstream defect fixes (three targeted patches)
+modified except for one upstream AutoCAD defect fix (two targeted patches)
 applied at install time by [`patches/apply_patches.py`](patches/apply_patches.py)
 and documented in [`patches/README.md`](patches/README.md). No upstream author
 endorses or supports this package.
