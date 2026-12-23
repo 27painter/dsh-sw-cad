@@ -446,6 +446,32 @@ reports drift. The earlier SolidWorks edge-length/diameter patch was fixed upstr
 `07704974cbff`) and retired here. See [`patches/README.md`](patches/README.md) and
 [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
 
+## Versions
+
+### 3.4.0
+
+Bumps pinned upstream dependencies: `autocad-mcp-pro` `1.6.0` → `1.9.0` (260 catalog tools / 6 discovery
+entry tools, 1,267 idle tokens) and `solidworks-automation-skill` `2750ac0892fa` (v2.0.0) →
+`07704974cbff` (v2.2.0, 72 tools / 3 entry tools, 474 idle tokens; combined 1,741 vs. 105,615 direct,
+98.4% cut), with `cad-deliver-mcp` unchanged at `1.1.1`. Retires the `sw-edge-length-diameter` patch
+(fixed upstream in PR #69), updates the `acad-dimension-rotation` patch anchor for `1.9.0`, and sets
+`SW_AUTO_INSTALL_DEPENDENCIES: "off"` for SolidWorks MCP sessions.
+
+<details>
+<summary>Earlier releases</summary>
+
+- **3.3.4** — dsh 0.3 compatibility: widened `@deepseek-ai/dsh-mcp-client` peer range to `>=0.2.0-rc.1 <0.4.0-0` with matching `engines.dsh`, and rewrote `lib/mcp-client.mjs` to resolve the running host's copy (including inside `app.asar`) instead of a bare import.
+- **3.3.3** — Bumped pinned `cad-deliver-mcp` from `1.0.1` to `1.1.1` (blocking unsupported file kinds and unreadable PDFs as `unknown`, requiring an occupied layer in `drawing.layers`, warning on GBK/UTF-8 mojibake, and inspecting all PDF pages) and derived pin assertions from `lib/upstream.json`.
+- **3.3.2** — Audit hardening: fixed `THIRD-PARTY-NOTICES.md`, unified `pythonForDeliver` interpreter selection on AutoCAD-only hosts, added `cad-deliver-mcp` install and `.pin.json` / `zipSha256` verification to `install.ps1` and `bootstrap.ps1`, added `workDir` drive fallback, isolated non-Codex hosts from `~/.codex`, and added `DSH_SW_CAD_HOST` labels.
+- **3.3.1** — Kept Antigravity `SessionStart` preflight (`scripts/antigravity-preflight.mjs`) silent (`{ injectSteps: [] }`) when healthy, emitting a `systemMessage` only on `WARN` / `MISSING` / failure.
+- **3.3.0** — Pinned `cad-deliver-mcp==1.0.1` from PyPI (removing the frozen repository standards copy) and added the Antigravity plugin shell (`.antigravity-plugin/plugin.json`, `mcp_config.json`, root `hooks.json`, `scripts/antigravity-preflight.mjs`).
+- **2.3.0** — Delegated `lib/deliver.py` checks to the upstream `cad-deliver-mcp` PyPI package while preserving the `unknown` (`exit 2`) `delivery.json` contract when missing.
+- **2.2.0** — Hardened delivery checks (dimension-text vs. geometry mismatch, external DWG conversion, review-report evidence verification, `exit 2` for `unknown`) and switched SolidWorks directly to upstream `SW_MCP_DISCOVERY=search`.
+- **2.1.1** — Consolidated AutoCAD skill to a single source, made `doctor` Codex-plugin-aware, allowed no-CAD hosts to keep `deliver` without throwing, and added `SECURITY.md`, 512px icon, and SHA-pinned GitHub Actions.
+- **2.1.0** — Packaged `dsh-sw-cad` as a Codex plugin (`.codex-plugin/plugin.json`, `.mcp.json`, `hooks/hooks.json`, `.agents/plugins/marketplace.json`) with lazy skills and `SessionStart` preflight.
+
+</details>
+
 ## License
 
 MIT, Copyright (c) 2026 27painter — see [LICENSE](LICENSE). Upstream components keep their own MIT licences;

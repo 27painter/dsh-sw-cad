@@ -412,6 +412,31 @@ codex mcp get solidworks
 `07704974cbff`）修复并退役。详见 [`patches/README.md`](patches/README.md) 与
 [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md)。
 
+## 版本
+
+### 3.4.0
+
+升级上游钉版：`autocad-mcp-pro` `1.6.0` → `1.9.0`（260 个工具目录 / 6 个 discovery 入口，常驻
+1,267 token），`solidworks-automation-skill` `2750ac0892fa`（v2.0.0）→ `07704974cbff`（v2.2.0，
+72 个工具 / 3 个入口，常驻 474 token；合计 1,741 vs. 直连 105,615，节省 98.4%），`cad-deliver-mcp`
+维持 `1.1.1`。退役上游 PR #69 已修的 `sw-edge-length-diameter` 补丁，更新 `acad-dimension-rotation`
+在 `1.9.0` 下的锚点，并在 SolidWorks MCP 环境中固定 `SW_AUTO_INSTALL_DEPENDENCIES: "off"`。
+
+<details>
+<summary>更早版本</summary>
+
+- **3.3.4** — 适配 dsh 0.3：将 `@deepseek-ai/dsh-mcp-client` peer 区间放宽至 `>=0.2.0-rc.1 <0.4.0-0` 并补齐 `engines.dsh`，重写 `lib/mcp-client.mjs` 优先解析运行中宿主的副本（含 `app.asar` 内副本），不再裸 import。
+- **3.3.3** — 将 `cad-deliver-mcp` 钉版从 `1.0.1` 升级至 `1.1.1`（不支持的文件类型与损坏 PDF 记为 `unknown`、要求 `drawing.layers` 存在实际占用图层、新增 GBK/UTF-8 乱码告警与全页 PDF 检查），并将 pin 断言改为从 `lib/upstream.json` 动态推导。
+- **3.3.2** — 审计加固：清理 `THIRD-PARTY-NOTICES.md`，统一 `pythonForDeliver` 解释器选择以支持仅装 AutoCAD 的机器，在 `install.ps1`/`bootstrap.ps1` 补齐 `cad-deliver-mcp` 安装与 `.pin.json`/`zipSha256` 校验，增加 `workDir` 盘符回退、非 Codex 宿主与 `~/.codex` 隔离及 `DSH_SW_CAD_HOST` 标签。
+- **3.3.1** — 让 Antigravity `SessionStart` 预检脚本（`scripts/antigravity-preflight.mjs`）在环境健康时保持静默（`{ injectSteps: [] }`），仅在 `WARN` / `MISSING` 或失败时注入 `systemMessage`。
+- **3.3.0** — 从 PyPI 钉版 `cad-deliver-mcp==1.0.1`（移除仓库内冻结标准表副本），并新增 Antigravity 插件壳（`.antigravity-plugin/plugin.json`、`mcp_config.json`、根目录 `hooks.json`、`scripts/antigravity-preflight.mjs`）。
+- **2.3.0** — 将 `lib/deliver.py` 委托给上游 PyPI 包 `cad-deliver-mcp`，同时保留缺包时写出 `unknown`（`exit 2`）`delivery.json` 的契约。
+- **2.2.0** — 加固交付检查（标注文字与几何实测比对、外部 DWG 转换、review 报告证据核查、`unknown` 返回退出码 `2`），并将 SolidWorks 侧切换为直接使用上游 `SW_MCP_DISCOVERY=search`。
+- **2.1.1** — 统一 AutoCAD 技能单一来源，使 `doctor` 感知 Codex 插件模式，允许无 CAD 机器保留 `deliver` 能力不报错，并补齐 `SECURITY.md`、512px 图标与固定 SHA 的 GitHub Actions。
+- **2.1.0** — 新增 Codex 插件壳（`.codex-plugin/plugin.json`、`.mcp.json`、`hooks/hooks.json`、`.agents/plugins/marketplace.json`），支持按需技能与 `SessionStart` 预检。
+
+</details>
+
 ## 许可证
 
 MIT，Copyright (c) 2026 27painter —— 见 [LICENSE](LICENSE)。上游组件保留各自的 MIT 许可证，本仓库不
