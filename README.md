@@ -205,6 +205,30 @@ Four things learned the hard way:
   window — hidden or minimised comes back blank, which is not a failed drawing. Geometry stays verifiable
   through the API either way.
 
+## Working with third-party standard-part plugins
+
+`dsh-sw-cad` does **not** drive closed-source third-party standard-part plugins such as Daguo Gongjiang. Standard and common parts should come from external sources on disk; the agent handles custom parts, assembly mates, and delivery verification:
+
+| Stage | Who handles it |
+|---|---|
+| Standard / common parts (bolts, nuts, washers, bearings, profiles, flanges, etc.) | User generates them on disk (`.sldprt` / `.sldasm`) with Daguo Gongjiang, SolidWorks Toolbox, or a local library |
+| Custom parts | Agent models them with `dsh-sw-cad`'s SolidWorks tools |
+| Assembly | Agent inserts the external standard parts with `solidworks_add_component` and adds mates |
+| Hand-off | Export STEP / drawings / BOM → `dsh-sw-cad deliver` judges the delivery |
+
+**Usage rule**: prefer external sources for standard parts. When only a specification is given (for example, "M16 bolt") and no local part exists on disk, **ask the user first whether a ready-made part exists or should be generated externally instead of modelling it from scratch**. Although upstream ships three narrow parametric scripts (standard spur gear, compression spring, and approximate sprocket), they cannot replace a standard-part library.
+
+**Why not drive the plugin**:
+
+- Inspection of Daguo Gongjiang's bundled `DggjMcp.exe` (20 tools) shows it only covers BOM, custom properties, batch utilities, and pulley/spring design calculations — it does **not** expose library standard-part insertion or gear/worm solid generation (the remaining 22 plugins only open GUI dialogs via `open_plugin`);
+- The plugin requires client sign-in and internet access, making it unusable offline, unattended, or in CI;
+- Offline `deliver` cannot verify its generated geometry, which conflicts with this project's stance that abstaining is not a pass;
+- Closed-source commercial plugins are coupled to specific SolidWorks major releases and cannot be bundled in an MIT repository.
+
+**Delivery boundary**: `dsh-sw-cad deliver` checks `.sldprt` / `.sldasm` files (including externally generated standard parts) only for presence, size, and file signature (`model.header`). Geometry is always flagged as `model.unchecked` (a warning, not a verified pass — it does not prove standard-part geometry or standard identity).
+
+**Optional `DggjMcp.exe --mcp` note**: users who already installed and signed into Daguo Gongjiang may register `DggjMcp.exe --mcp` separately as a third-party MCP server (20 tools: BOM, properties, batch, pulley and spring calculation) alongside `dsh-sw-cad`. It does **not** insert standard parts or generate gear/worm solids, and `dsh-sw-cad` does **not** register, bundle, or depend on it.
+
 ## Delivery check
 
 This is the part that is not in the upstream projects.
@@ -448,18 +472,14 @@ reports drift. The earlier SolidWorks edge-length/diameter patch was fixed upstr
 
 ## Versions
 
-### 3.4.0
+### 3.5.0
 
-Bumps pinned upstream dependencies: `autocad-mcp-pro` `1.6.0` → `1.9.0` (260 catalog tools / 6 discovery
-entry tools, 1,267 idle tokens) and `solidworks-automation-skill` `2750ac0892fa` (v2.0.0) →
-`07704974cbff` (v2.2.0, 72 tools / 3 entry tools, 474 idle tokens; combined 1,741 vs. 105,615 direct,
-98.4% cut), with `cad-deliver-mcp` unchanged at `1.1.1`. Retires the `sw-edge-length-diameter` patch
-(fixed upstream in PR #69), updates the `acad-dimension-rotation` patch anchor for `1.9.0`, and sets
-`SW_AUTO_INSTALL_DEPENDENCIES: "off"` for SolidWorks MCP sessions.
+Adds coexistence and division-of-work guidance for third-party standard-part plugins such as Daguo Gongjiang, plus the optional standalone `DggjMcp.exe --mcp` boundary (addressing issue #1): prefer external sources for standard parts, ask the user first instead of modelling from scratch when only a specification is given, and assemble external files via `solidworks_add_component`. Updates `skills/solidworks-automation/SKILL.md` (working-discipline rule 5), `docs/delivery.md` (clarifying that `model.unchecked` applies equally to externally generated standard parts), and `test/pins-and-paths.test.mjs` with static consistency assertions. Upstream pins are unchanged (`cad-deliver-mcp` remains `1.1.1`).
 
 <details>
 <summary>Earlier releases</summary>
 
+- **3.4.0** — Bumps pinned upstream dependencies: `autocad-mcp-pro` `1.6.0` → `1.9.0` (260 catalog tools / 6 discovery entry tools, 1,267 idle tokens) and `solidworks-automation-skill` `2750ac0892fa` (v2.0.0) → `07704974cbff` (v2.2.0, 72 tools / 3 entry tools, 474 idle tokens; combined 1,741 vs. 105,615 direct, 98.4% cut), with `cad-deliver-mcp` unchanged at `1.1.1`. Retires the `sw-edge-length-diameter` patch (fixed upstream in PR #69), updates the `acad-dimension-rotation` patch anchor for `1.9.0`, and sets `SW_AUTO_INSTALL_DEPENDENCIES: "off"` for SolidWorks MCP sessions.
 - **3.3.4** — dsh 0.3 compatibility: widened `@deepseek-ai/dsh-mcp-client` peer range to `>=0.2.0-rc.1 <0.4.0-0` with matching `engines.dsh`, and rewrote `lib/mcp-client.mjs` to resolve the running host's copy (including inside `app.asar`) instead of a bare import.
 - **3.3.3** — Bumped pinned `cad-deliver-mcp` from `1.0.1` to `1.1.1` (blocking unsupported file kinds and unreadable PDFs as `unknown`, requiring an occupied layer in `drawing.layers`, warning on GBK/UTF-8 mojibake, and inspecting all PDF pages) and derived pin assertions from `lib/upstream.json`.
 - **3.3.2** — Audit hardening: fixed `THIRD-PARTY-NOTICES.md`, unified `pythonForDeliver` interpreter selection on AutoCAD-only hosts, added `cad-deliver-mcp` install and `.pin.json` / `zipSha256` verification to `install.ps1` and `bootstrap.ps1`, added `workDir` drive fallback, isolated non-Codex hosts from `~/.codex`, and added `DSH_SW_CAD_HOST` labels.

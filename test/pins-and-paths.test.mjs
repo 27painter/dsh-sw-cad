@@ -138,6 +138,21 @@ for (const envVar of [
   assert.ok(readmeZh.includes(envVar), `README.zh.md missing env var ${envVar}`);
 }
 
+assert.ok(
+  readmeZh.includes("## 和标准件插件怎么配合"),
+  "README.zh.md missing standard-part plugin coexistence section",
+);
+assert.ok(
+  readmeEn.includes("## Working with third-party standard-part plugins"),
+  "README.md missing standard-part plugin coexistence section",
+);
+const swSkill = readText("skills/solidworks-automation/SKILL.md");
+assert.ok(swSkill.includes("外部来源"), "solidworks-automation SKILL.md must prefer external standard-part sources");
+assert.ok(swSkill.includes("不要从头画"), "solidworks-automation SKILL.md must instruct not to model standard parts from scratch");
+assert.ok(swSkill.includes("model.unchecked"), "solidworks-automation SKILL.md must document model.unchecked boundary");
+const deliveryDoc = readText("docs/delivery.md");
+assert.ok(deliveryDoc.includes("model.unchecked"), "docs/delivery.md must document model.unchecked for native/standard parts");
+
 const acadSkill = readText("skills/autocad-mcp-pro/SKILL.md");
 assert.match(acadSkill, /1,267 token/, "SKILL.md idle token count must match README (1,267)");
 assert.doesNotMatch(acadSkill, /365 token|356 token/, "SKILL.md must not retain stale 365/356 token counts");

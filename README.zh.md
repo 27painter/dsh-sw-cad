@@ -185,6 +185,30 @@ ISO A3 图幅，带标题栏和尺寸，存到 D:\AutoCad 并导出 PDF。
 - **要预览。** AutoCAD 那条路收尾是 8 步验证器加截图，SolidWorks 那条导出四视图。有个实测到的前提：
   AutoCAD 的截图需要窗口可见——隐藏或最小化会返回空白图，这不代表图画错了，几何随时可以用 API 核。
 
+## 和标准件插件怎么配合
+
+`dsh-sw-cad` **不驱动**大国工匠这类闭源第三方标准件插件。标准件和通用件优先用外部来源生成并落盘，agent 负责非标件建模、装配配合与交付检查：
+
+| 环节 | 谁来做 |
+|---|---|
+| 标准件 / 通用件（螺栓、螺母、垫圈、轴承、型材、法兰等） | 用户用大国工匠、SolidWorks Toolbox 或自建标准件库生成并落盘（`.sldprt` / `.sldasm`） |
+| 非标件 | agent 用 `dsh-sw-cad` 的 SolidWorks 工具建模 |
+| 装配 | agent 用 `solidworks_add_component` 把外部标准件插进装配体并加配合 |
+| 收尾 | 导出 STEP / 工程图 / BOM → `dsh-sw-cad deliver` 判交付 |
+
+**用法约定**：标准件优先用外部来源；用户只给了规格（如“M16 螺栓”）而本机没有现成件时，**先问用户有没有现成件或是否由外部工具生成，不要让 agent 从头画**。上游虽然自带标准直齿轮、压缩弹簧、近似链轮三个参数化脚本，但边界很窄，替代不了标准件库。
+
+**为什么不做驱动**：
+
+- 实测大国工匠自带的 `DggjMcp.exe`（20 个工具）只覆盖 BOM、自定义属性、批量处理以及带轮/弹簧设计计算，**不含**模型库标准件插入与齿轮/蜗轮蜗杆实体生成（其余 22 个插件仅支持 `open_plugin` 打开 GUI 窗口）；
+- 插件强依赖客户端登录与联网，无网、无人值守或 CI 场景不可用；
+- 离线 `deliver` 无法验证其生成几何，与「弃权不是通过」的交付立场冲突；
+- 闭源商业插件与 SolidWorks 主版本绑定，且不能打包进 MIT 仓库。
+
+**交付边界**：`dsh-sw-cad deliver` 对 `.sldprt` / `.sldasm`（包括外部插件生成的标准件）只查存在性、大小与文件签名（`model.header`），几何一律标 `model.unchecked`（warning，不是已验证的 pass，不代表标准件几何或国标身份已核验）。
+
+**关于官方 `DggjMcp.exe`（可选）**：如果本机已经安装并登录了大国工匠，用户可以自行把 `DggjMcp.exe --mcp` 单独挂成第三方 MCP 服务器（20 个工具：BOM / 属性 / 批量 / 带轮计算 / 弹簧计算），与 `dsh-sw-cad` 并行使用；它**不提供**标准件插入和齿轮/蜗轮蜗杆实体生成，`dsh-sw-cad` **不注册、不打包、也不依赖**它。
+
 ## 交付检查
 
 这一节是上游没有的部分。
@@ -414,17 +438,14 @@ codex mcp get solidworks
 
 ## 版本
 
-### 3.4.0
+### 3.5.0
 
-升级上游钉版：`autocad-mcp-pro` `1.6.0` → `1.9.0`（260 个工具目录 / 6 个 discovery 入口，常驻
-1,267 token），`solidworks-automation-skill` `2750ac0892fa`（v2.0.0）→ `07704974cbff`（v2.2.0，
-72 个工具 / 3 个入口，常驻 474 token；合计 1,741 vs. 直连 105,615，节省 98.4%），`cad-deliver-mcp`
-维持 `1.1.1`。退役上游 PR #69 已修的 `sw-edge-length-diameter` 补丁，更新 `acad-dimension-rotation`
-在 `1.9.0` 下的锚点，并在 SolidWorks MCP 环境中固定 `SW_AUTO_INSTALL_DEPENDENCIES: "off"`。
+新增与第三方标准件插件（如大国工匠）的共存分工说明与可选 `DggjMcp.exe --mcp` 边界（回应 issue #1）：标准件优先用外部来源，只给规格时先问用户、不要从头画，外部件经 `solidworks_add_component` 装配。同步更新 `skills/solidworks-automation/SKILL.md`（工作纪律第 5 条）、`docs/delivery.md`（明确 `.sldprt` / `.sldasm` 的 `model.unchecked` 对外部标准件同样适用），并在 `test/pins-and-paths.test.mjs` 新增文档与技能一致性断言。上游钉版不变（`cad-deliver-mcp` 维持 `1.1.1`）。
 
 <details>
 <summary>更早版本</summary>
 
+- **3.4.0** — 升级上游钉版：`autocad-mcp-pro` `1.6.0` → `1.9.0`（260 个工具目录 / 6 个 discovery 入口，常驻 1,267 token），`solidworks-automation-skill` `2750ac0892fa`（v2.0.0）→ `07704974cbff`（v2.2.0，72 个工具 / 3 个入口，常驻 474 token；合计 1,741 vs. 直连 105,615，节省 98.4%），`cad-deliver-mcp` 维持 `1.1.1`。退役上游 PR #69 已修的 `sw-edge-length-diameter` 补丁，更新 `acad-dimension-rotation` 在 `1.9.0` 下的锚点，并在 SolidWorks MCP 环境中固定 `SW_AUTO_INSTALL_DEPENDENCIES: "off"`。
 - **3.3.4** — 适配 dsh 0.3：将 `@deepseek-ai/dsh-mcp-client` peer 区间放宽至 `>=0.2.0-rc.1 <0.4.0-0` 并补齐 `engines.dsh`，重写 `lib/mcp-client.mjs` 优先解析运行中宿主的副本（含 `app.asar` 内副本），不再裸 import。
 - **3.3.3** — 将 `cad-deliver-mcp` 钉版从 `1.0.1` 升级至 `1.1.1`（不支持的文件类型与损坏 PDF 记为 `unknown`、要求 `drawing.layers` 存在实际占用图层、新增 GBK/UTF-8 乱码告警与全页 PDF 检查），并将 pin 断言改为从 `lib/upstream.json` 动态推导。
 - **3.3.2** — 审计加固：清理 `THIRD-PARTY-NOTICES.md`，统一 `pythonForDeliver` 解释器选择以支持仅装 AutoCAD 的机器，在 `install.ps1`/`bootstrap.ps1` 补齐 `cad-deliver-mcp` 安装与 `.pin.json`/`zipSha256` 校验，增加 `workDir` 盘符回退、非 Codex 宿主与 `~/.codex` 隔离及 `DSH_SW_CAD_HOST` 标签。

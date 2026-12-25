@@ -2,6 +2,14 @@
 
 All notable changes to `dsh-sw-cad` are documented in this file.
 
+## [3.5.0] - 2026-12-25
+
+### Changed
+- **Standard-part plugin coexistence docs (`README.zh.md`, `README.md`)**: Added `和标准件插件怎么配合` / `Working with third-party standard-part plugins` (addressing Issue #1 / Daguo Gongjiang), documenting the division of work (external sources for standard/common parts on disk, agent for custom parts, `solidworks_add_component` for assembly, `dsh-sw-cad deliver` for hand-off), why closed-source plugins are not driven, and the optional standalone `DggjMcp.exe --mcp` boundary (not registered, bundled, or depended on).
+- **SolidWorks skill discipline (`skills/solidworks-automation/SKILL.md`)**: Added working-discipline rule #5 — prefer external sources for standard/common parts; ask the user first instead of modelling from scratch when only a specification is given; assemble external files via `solidworks_add_component`; never claim verified geometry or standard identity for `model.unchecked` parts.
+- **Delivery boundary clarification (`docs/delivery.md`)**: Clarified under `## 它不查什么` that offline `deliver` only checks presence, size, and `model.header` signature on `.sldprt` / `.sldasm` files, and that `model.unchecked` (warning) applies equally to externally generated standard parts.
+- **Consistency assertions & version bump (`test/pins-and-paths.test.mjs`, `package.json`, `package-lock.json`, `.codex-plugin/plugin.json`, `.antigravity-plugin/plugin.json`)**: Added static assertions for the new README sections, `SKILL.md` rule, and `docs/delivery.md` `model.unchecked` note; bumped manifests and lockfile to `3.5.0` with upstream pins unchanged (`cad-deliver-mcp` remains `1.1.1`).
+
 ## [3.4.0] - 2026-12-22
 
 ### Changed

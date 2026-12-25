@@ -147,6 +147,11 @@ dsh-sw-cad deliver D:\work\part-001 --profile half    # 单次覆盖，不改配
 STEP 的包围盒只是"零件有没有被缩放/旋转、导出里有没有几何"的粗筛。真正的几何校验要把 STEP 解析成
 B-Rep 再和原生模型比对体积、面数、拓扑，那需要 OCCT（约 200 MB），本仓库没有为此引入依赖。
 
+对原生 `.sldprt` / `.sldasm` 文件，离线 `deliver` 只核存在性、大小和文件签名（`model.header`），
+不解析几何，并固定给出 `model.unchecked` 告警（warning，不是已验证的 pass）。由大国工匠、
+SolidWorks Toolbox 等外部插件或标准件库生成的标准件同样适用——**`pass` 不代表标准件是标准件，
+也不代表其几何或国标规格已通过核验**。
+
 ## 产物
 
 `delivery.json`：

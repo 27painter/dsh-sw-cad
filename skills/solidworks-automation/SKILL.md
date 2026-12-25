@@ -63,3 +63,5 @@ node "<插件根目录>\bin\dsh-sw-cad.mjs" deliver <输出目录> --require ste
 ```
 
 需要材料、配合和粗糙度取自标准表时，使用 `mode half` 或 `deliver --profile half`。
+
+5. **标准件/通用件优先用外部来源**（用户已有的大国工匠、SolidWorks Toolbox 或自建库）：用户只给了规格（如“M16 螺栓”）而本机没有现成件时，**先问用户，不要从头画**；已有外部落盘件时，用 `solidworks_add_component` 装进装配体并加配合；`dsh-sw-cad deliver` 对 `.sldprt`/`.sldasm` 只验签名并标 `model.unchecked`（warning），交付里不得声称外部标准件几何或国标身份已验证。
