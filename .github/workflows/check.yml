@@ -53,7 +53,7 @@ jobs:
 
       - name: Install pinned cad-deliver-mcp
         run: |
-          # Installs cad-deliver-mcp==1.1.1 from lib/upstream.json.
+          # Installs cad-deliver-mcp==1.2.0 from lib/upstream.json.
           $pins = Get-Content -Raw lib/upstream.json | ConvertFrom-Json
           $pkg = $pins.cadDeliver.package
           $extras = $pins.cadDeliver.extras

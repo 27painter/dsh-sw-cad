@@ -31,7 +31,7 @@ dsh-sw-cad deliver D:\work\part-001 --require drawing,pdf
 | `dsh-sw-cad` CLI | install、doctor、where、serve、**deliver**、**mode** | **本仓库写的** |
 | Codex 插件壳 | `.codex-plugin/plugin.json`、`.mcp.json`、两个按需技能、只读 `SessionStart` 预检 | **本仓库写的** |
 | Antigravity 插件壳 | `.antigravity-plugin/plugin.json`、`mcp_config.json`、根 `hooks.json` 与 `scripts/antigravity-preflight.mjs`（复用 `skills/` 与 `assets/icon.png`） | **本仓库写的** |
-| `deliver` 判定与取值表 | 离线核查 DXF/DWG/PDF/STEP/review 报告，以及半交付取值表（配合、材料牌号、热处理、表面处理、Ra 数系）；本仓库不再持有副本 | 上游 [27painter/cad-deliver-mcp](https://github.com/27painter/cad-deliver-mcp)，PyPI 安装，版本钉死在 `1.1.1` |
+| `deliver` 判定与取值表 | 离线核查 DXF/DWG/PDF/STEP/review 报告，以及半交付取值表（配合、材料牌号、热处理、表面处理、Ra 数系、未注公差）；本仓库不再持有副本 | 上游 [27painter/cad-deliver-mcp](https://github.com/27painter/cad-deliver-mcp)，PyPI 安装，版本钉死在 `1.2.0` |
 | `patches/` | 一个上游 AutoCAD 缺陷的 2 处定点补丁，已向上游提 PR #16 | **本仓库写的** |
 
 上游代码不 vendor。安装器去拉 PyPI 包、按钉死的 commit 克隆技能，所以代码归属仍在上游，你拿到的是它
@@ -121,8 +121,8 @@ cd dsh-sw-cad
 Codex 插件、Antigravity 插件、dsh 插件和 npm 四条路还要 Node ≥ 20。Git 可选——git 被拦时安装器会退回 codeload zip。
 
 `deliver` 的判定引擎由上游 [`cad-deliver-mcp`](https://github.com/27painter/cad-deliver-mcp)（PyPI，在
-[`lib/upstream.json`](lib/upstream.json) 钉死为 `1.1.1`）提供。`bootstrap.ps1` 与 `dsh-sw-cad install`
-会自动安装；在没有 CAD 的机器上单独使用 `deliver` 时，可执行 `pip install cad-deliver-mcp==1.1.1`
+[`lib/upstream.json`](lib/upstream.json) 钉死为 `1.2.0`）提供。`bootstrap.ps1` 与 `dsh-sw-cad install`
+会自动安装；在没有 CAD 的机器上单独使用 `deliver` 时，可执行 `pip install cad-deliver-mcp==1.2.0`
 （会自动带出 `ezdxf` 与 `PyMuPDF`）。
 
 两个上游项目自己的安装说明（手工装、或排查安装问题时看）原样留在
@@ -260,30 +260,28 @@ verdict: fail  (5 failure(s), 1 warning(s))
 告警不改退出码，但一定带原因：AP203、原生零件没打开、整张图只有一种线宽。**缺 Python 依赖不在此列**——
 它属于上面那类「判不了」，会让退出码变成 2。
 
-**它不查、也不会假装查的**：公差配合（`H7/g6`）、材料、热处理、表面处理、尺寸链闭不闭合、零件能不能
-加工。工具允许模型随便填，这里也没有标准表可以对照。`pass` 的意思是文件经得起读，**不是图纸可以下厂**。
+**它不查、也不会假装查的**：**除 `half` 模式已核的取值是否在标准表内外**，它不查配合/材料/热处理/表面处理选得对不对、尺寸链闭不闭合、零件能不能加工。`pass` 的意思是文件经得起读，**不是图纸可以下厂**。
 
-逐项规则和 JSON 结构见 [`docs/delivery.md`](docs/delivery.md)。AutoCAD 技能里已经把它写进工作流第 6 步；
-SolidWorks 技能是上游文本、本仓库不改，所以那条路要自己触发——写进任务指令，或者放进脚本最后一步。
+逐项规则和 JSON 结构见 [`docs/delivery.md`](docs/delivery.md)。AutoCAD 与 SolidWorks 两个插件技能均已写入同一套交付模式触发规则与 `.dsh-sw-cad-mode` 约定；上游 SolidWorks 技能文本本身不改。
 
 ### 两种模式
 
-`normal`（默认）查文件本身。`half` 另外要求图纸上写的取值来自上游 `cad-deliver-mcp`（PyPI，pin `1.1.1`）
-随包分发的标准取值表（本仓库不再持有副本）：配合（`H7/g6`）、材料牌号（`45`、`40Cr`、`6061`）、优先数系里
-的粗糙度。表外的值判失败，没有材料也没有 `Ra` 也判失败。`normal` 与 `half` 只是上游规则档
-`LEGACY_COMPAT` + `delivery_mode`（`normal` / `half`）的历史拼写。
+只有 `normal` 和 `half` 两档，**没有 `full` 档**。`normal`（默认）查文件本身。`half` 另外核对标准取值是否来自上游 `cad-deliver-mcp`（PyPI，pin `1.2.0`）随包分发的标准取值表（本仓库不再持有副本）：材料牌号（按 `材料` 字段抽取，防正文数字误命中）与至少一个 `Ra` 为**必填**（缺席失败）；配合（含 `H7/g6` 与 `φ40H7`）、热处理、表面处理、未注公差为**可选声明**（缺席告警不罚，出现必须在表内）。`normal` 与 `half` 只是上游规则档 `LEGACY_COMPAT` + `delivery_mode`（`normal` / `half`）的历史拼写。
 
 ```powershell
-dsh-sw-cad mode half        # 设一次，之后 deliver 自动沿用
-dsh-sw-cad mode             # 看当前是什么
+# 推荐：任务级绑定（写入交付目录，不影响其他任务）
+Set-Content -Path D:\work\part-001\.dsh-sw-cad-mode -Value half
+
+dsh-sw-cad mode half        # 设全局默认值（写入 ~/.dsh/sw-cad.json）
+dsh-sw-cad mode             # 显示当前生效值、来源与设置时间
 dsh-sw-cad deliver D:\work\part-001 --profile half   # 单次覆盖
 ```
 
-模式是**按任务定一次**，不是按零件。二十张图不该被打断二十次——技能只在开工前问一个问题，而且只在
-提示词没说清这张图给谁用的时候问。
+优先级：`--profile` > 交付目录内 `.dsh-sw-cad-mode`（单行 `normal` 或 `half`，非法值直接报错不猜）> `~/.dsh/sw-cad.json` > `normal`。
 
-`delivery.json` 会写 `"profile": "half"` 和仍未检查的项。**半交付的 pass 不是全合规**，报告里写明这一点，
-而不是让两者被混为一谈。
+模式是**按任务定一次**，不是按零件。提示词已给出材料/公差/表面要求时，AutoCAD 与 SolidWorks 技能都会推荐 `half`；只有明确说内部打样才留在 `normal`；两者都没说清时开工前问一次。
+
+`delivery.json` 会写 `"profile"`、`"profile_source"`（`"flag"` / `"dir"` / `"config"` / `"default"`）和仍未检查的项。**半交付的 pass 不是全合规**（不核选型是否正确），报告里写明这一点，而不是让两者被混为一谈。
 
 ## 上下文成本
 
@@ -427,7 +425,7 @@ codex mcp get solidworks
 |---|---|---|
 | AutoCAD MCP 服务器 | [U-C4N/Autocad-MCP](https://github.com/U-C4N/Autocad-MCP)，PyPI 装，钉在 1.9.0 | MIT |
 | SolidWorks 技能 + MCP 服务器 | [wzyn20051216/solidworks-automation-skill](https://github.com/wzyn20051216/solidworks-automation-skill)，按钉死的 commit 克隆 | MIT |
-| `deliver` 判定与标准取值表 | [27painter/cad-deliver-mcp](https://github.com/27painter/cad-deliver-mcp)，PyPI 装，钉在 1.1.1 | MIT |
+| `deliver` 判定与标准取值表 | [27painter/cad-deliver-mcp](https://github.com/27painter/cad-deliver-mcp)，PyPI 装，钉在 1.2.0 | MIT |
 | AutoCAD 技能、CLI、安装器、`deliver` 壳、`patches/`、本 README | 本仓库 | MIT |
 
 **"不碰上游"有一个刻意的例外**：`patches/` 装着一个上游 AutoCAD 缺陷的 2 处定点补丁（竖向线性标注量出来是
@@ -438,13 +436,14 @@ codex mcp get solidworks
 
 ## 版本
 
-### 3.5.0
+### 3.6.0
 
-新增与第三方标准件插件（如大国工匠）的共存分工说明与可选 `DggjMcp.exe --mcp` 边界（回应 issue #1）：标准件优先用外部来源，只给规格时先问用户、不要从头画，外部件经 `solidworks_add_component` 装配。同步更新 `skills/solidworks-automation/SKILL.md`（工作纪律第 5 条）、`docs/delivery.md`（明确 `.sldprt` / `.sldasm` 的 `model.unchecked` 对外部标准件同样适用），并在 `test/pins-and-paths.test.mjs` 新增文档与技能一致性断言。上游钉版不变（`cad-deliver-mcp` 维持 `1.1.1`）。
+理清 `normal` / `half` 交付模式边界、加上任务级作用域，并将 `cad-deliver-mcp` 钉版升至 `1.2.0`：新增交付目录内 `.dsh-sw-cad-mode` 绑定（优先级 `--profile` > `.dsh-sw-cad-mode` > `~/.dsh/sw-cad.json` > `normal`，非法值直接报错）、`dsh-sw-cad mode` 输出值/来源/设置时间（保存 `profileSetAt`）、`delivery.json` 写入 `profile_source`（`flag`/`dir`/`config`/`default`）；上游 `1.2.0` 将材料检查改为字段抽取（防 `比例 1:45` 误命中、`材料：Q345` + `数量 20 件` 必报 `material_table`）、补齐热处理/表面处理/未注公差可选声明与 `φ40H7` 单公差检查、两档都写 `not_checked`；同步修正 `docs/delivery.md`、中英 README、双技能触发条件，并新增静态断言与 CLI / 取值用例（`deliver: 21 cases`）。
 
 <details>
 <summary>更早版本</summary>
 
+- **3.5.0** — 新增与第三方标准件插件（如大国工匠）的共存分工说明与可选 `DggjMcp.exe --mcp` 边界（回应 issue #1）：标准件优先用外部来源，只给规格时先问用户、不要从头画，外部件经 `solidworks_add_component` 装配。同步更新 `skills/solidworks-automation/SKILL.md`（工作纪律第 5 条）、`docs/delivery.md`（明确 `.sldprt` / `.sldasm` 的 `model.unchecked` 对外部标准件同样适用），并在 `test/pins-and-paths.test.mjs` 新增文档与技能一致性断言。上游钉版不变（`cad-deliver-mcp` 维持 `1.1.1`）。
 - **3.4.0** — 升级上游钉版：`autocad-mcp-pro` `1.6.0` → `1.9.0`（260 个工具目录 / 6 个 discovery 入口，常驻 1,267 token），`solidworks-automation-skill` `2750ac0892fa`（v2.0.0）→ `07704974cbff`（v2.2.0，72 个工具 / 3 个入口，常驻 474 token；合计 1,741 vs. 直连 105,615，节省 98.4%），`cad-deliver-mcp` 维持 `1.1.1`。退役上游 PR #69 已修的 `sw-edge-length-diameter` 补丁，更新 `acad-dimension-rotation` 在 `1.9.0` 下的锚点，并在 SolidWorks MCP 环境中固定 `SW_AUTO_INSTALL_DEPENDENCIES: "off"`。
 - **3.3.4** — 适配 dsh 0.3：将 `@deepseek-ai/dsh-mcp-client` peer 区间放宽至 `>=0.2.0-rc.1 <0.4.0-0` 并补齐 `engines.dsh`，重写 `lib/mcp-client.mjs` 优先解析运行中宿主的副本（含 `app.asar` 内副本），不再裸 import。
 - **3.3.3** — 将 `cad-deliver-mcp` 钉版从 `1.0.1` 升级至 `1.1.1`（不支持的文件类型与损坏 PDF 记为 `unknown`、要求 `drawing.layers` 存在实际占用图层、新增 GBK/UTF-8 乱码告警与全页 PDF 检查），并将 pin 断言改为从 `lib/upstream.json` 动态推导。

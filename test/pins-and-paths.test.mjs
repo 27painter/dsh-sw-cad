@@ -154,6 +154,45 @@ const deliveryDoc = readText("docs/delivery.md");
 assert.ok(deliveryDoc.includes("model.unchecked"), "docs/delivery.md must document model.unchecked for native/standard parts");
 
 const acadSkill = readText("skills/autocad-mcp-pro/SKILL.md");
+
+// --- 2c. Delivery mode boundary consistency (A-batch & B-batch) ------------
+for (const token of [
+  "必填",
+  "可选声明",
+  "没有 `full` 档",
+  "除 `half` 模式已核",
+  ".dsh-sw-cad-mode",
+  "profile_source",
+  "standards.heat_treatment",
+  "standards.surface_treatment",
+  "standards.general_tolerance",
+]) {
+  assert.ok(deliveryDoc.includes(token), `docs/delivery.md missing delivery-mode token: ${token}`);
+}
+for (const token of [".dsh-sw-cad-mode", "profile_source", "没有 `full` 档", "除 `half` 模式已核"]) {
+  assert.ok(readmeZh.includes(token), `README.zh.md missing delivery-mode token: ${token}`);
+}
+for (const token of [
+  ".dsh-sw-cad-mode",
+  "profile_source",
+  "no `full` profile",
+  "except for the values verified against the standards table in `half` mode",
+]) {
+  assert.ok(readmeEn.includes(token), `README.md missing delivery-mode token: ${token}`);
+}
+for (const [label, text] of [
+  ["skills/autocad-mcp-pro/SKILL.md", acadSkill],
+  ["skills/solidworks-automation/SKILL.md", swSkill],
+]) {
+  for (const token of [".dsh-sw-cad-mode", "没有 `full` 档", "可选声明"]) {
+    assert.ok(text.includes(token), `${label} missing delivery-mode token: ${token}`);
+  }
+  assert.ok(
+    !text.includes("也没给材料或公差或表面要求"),
+    `${label} must not retain the inverted trigger condition`,
+  );
+}
+
 assert.match(acadSkill, /1,267 token/, "SKILL.md idle token count must match README (1,267)");
 assert.doesNotMatch(acadSkill, /365 token|356 token/, "SKILL.md must not retain stale 365/356 token counts");
 const cordisPatch = readText("cordis.patch.yml");

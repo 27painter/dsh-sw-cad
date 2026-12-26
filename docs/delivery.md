@@ -6,11 +6,11 @@
 ## 依赖
 
 - **判定实现**：由上游 PyPI 包 [`cad-deliver-mcp`](https://github.com/27painter/cad-deliver-mcp)（在
-  [`lib/upstream.json`](../lib/upstream.json) 钉死为 `1.1.1`）提供；本仓库 `lib/deliver.py` 只保留 CLI 壳与报告契约，
+  [`lib/upstream.json`](../lib/upstream.json) 钉死为 `1.2.0`）提供；本仓库 `lib/deliver.py` 只保留 CLI 壳与报告契约，
   不再持有判定代码或标准取值表副本。
-- **安装**：`bootstrap.ps1` / `install.ps1` / `dsh-sw-cad install` 会自动把 `cad-deliver-mcp==1.1.1` 装进 `deliver` 使用的 Python
+- **安装**：`bootstrap.ps1` / `install.ps1` / `dsh-sw-cad install` 会自动把 `cad-deliver-mcp==1.2.0` 装进 `deliver` 使用的 Python
   环境（优先 `venv-solidworks`，其次 `venv-autocad`，再其次 PATH 上的 `python`）。若在没有 CAD 的机器上单独使用
-  `deliver`，执行 `pip install cad-deliver-mcp==1.1.1`（会一并安装 `ezdxf` 与 `PyMuPDF`）。
+  `deliver`，执行 `pip install cad-deliver-mcp==1.2.0`（会一并安装 `ezdxf` 与 `PyMuPDF`）。
 - **缺包行为**：未安装 `cad-deliver-mcp` 时仍写 `delivery.json`（`verdict: "unknown"`、`counts.blocked: 1`、
   `blocked[0].id: "cad_deliver.imported"`）并以 **exit 2** 退出，绝不退化成 `pass`。
 - **模式映射**：`normal` / `half` 只是上游规则档 `LEGACY_COMPAT` + `delivery_mode`（`normal` / `half`）的历史拼写。
@@ -108,41 +108,48 @@ DWG 需要转换器才能读。`deliver` 按这个顺序找一个：环境变量
 
 ## 交付模式
 
-两种，开工前定一次，整批沿用。`normal` / `half` 是上游 `cad-deliver-mcp`（PyPI，pin `1.1.1`）里
-`LEGACY_COMPAT` 规则档与 `delivery_mode`（`normal` / `half`）的历史拼写。
+只有 `normal` 和 `half` 两档，**没有 `full` 档**（`half` 的对立面是 `normal`）。`normal` / `half` 只是上游
+`cad-deliver-mcp`（PyPI，pin `1.2.0`）里 `LEGACY_COMPAT` 规则档与 `delivery_mode`（`normal` / `half`）的历史拼写。
+
+一句话定义：**半交付（`half`）= 图面本身站得住，且图上标注的标准取值在标准表里有出处、可独立核对**；
+它不承诺"可下厂"，也不核值选得对不对。
 
 | 模式 | 查什么 | 什么时候用 |
 |---|---|---|
-| `normal`（默认） | 文件本身站不站得住：尺寸实体、单位、图幅、比例、字体、线宽、文字层、STEP schema 与包围盒 | 打样、方案验证、内部结构稿 |
-| `half`（半交付） | 上面全部，**再加**：材料、配合、粗糙度必须取自上游 `cad-deliver-mcp`（PyPI，pin `1.1.1`）随包分发的标准取值表（本仓库不再持有副本） | 要交给别人看、要能核查取值的图 |
+| `normal`（默认） | 文件本身站不站得住：尺寸实体、单位、图幅、比例、字体、线宽、文字层、STEP schema 与包围盒 | 明确说内部打样、方案验证、内部结构稿 |
+| `half`（半交付） | 上面全部，**再加**：图上标准取值必须取自上游 `cad-deliver-mcp`（PyPI，pin `1.2.0`）随包分发的标准取值表（本仓库不再持有副本） | 已给材料/公差/表面要求，或要交给别人看、要能核查取值的图 |
 
 ```powershell
-dsh-sw-cad mode half        # 设一次，之后 deliver 自动沿用
-dsh-sw-cad mode             # 看当前是什么
-dsh-sw-cad mode normal      # 切回
+# 推荐：任务级绑定，在交付目录写入 .dsh-sw-cad-mode（单行 normal 或 half），不影响其他目录
+Set-Content -Path D:\work\part-001\.dsh-sw-cad-mode -Value half
+
+dsh-sw-cad mode half        # 设置全局默认值（写入 ~/.dsh/sw-cad.json，并记录 profileSetAt）
+dsh-sw-cad mode             # 显示当前生效值、来源与设置时间，例如：half (source: config, set 2026-12-26T05:30:00Z)
+dsh-sw-cad mode normal      # 切回全局默认
 dsh-sw-cad deliver D:\work\part-001 --profile half    # 单次覆盖，不改配置
 ```
 
-优先级：命令行 `--profile` > `~/.dsh/sw-cad.json` 里的 `profile` > `normal`。
+优先级：命令行 `--profile` > 交付目录内 `.dsh-sw-cad-mode`（只认单行 `normal` 或 `half`，非法值直接报错不猜）> `~/.dsh/sw-cad.json` 全局默认值 > `normal`。
 
-**为什么要有两种**：公差和材料是设计决策，不是格式。普通模式下硬卡这些会让打样变得很啰嗦；半交付模式下不卡，交出去的图就只是“看起来专业”。所以做成一次选择，而不是每次打断。
+**为什么要有两档**：公差和材料是设计决策，不是格式。普通模式下硬卡这些会让内部打样变得很啰嗦；半交付模式下不卡，交出去的图就只是“看起来专业”。任务级 `.dsh-sw-cad-mode` 既避免批量出图逐张打断，也避免上一批的 `half` 串到下一批内部打样。
 
-**半交付模式新增的检查**：
+**半交付模式新增的检查（统一缺省规则：必填缺席 = 错误；可选声明缺席不罚，出现则必须在表内）**：
 
-| id | 读什么 | 级别 |
-|---|---|---|
-| `standards.material` | 图纸上出现上游 `cad-deliver-mcp`（PyPI，pin `1.1.1`）标准取值表里的某个牌号（45、40Cr、6061…） | 错误 |
-| `standards.material_table` | 材料栏写了一个表里没有的值时，单独指出来 | 错误 |
-| `standards.fit` | 出现的配合代号（`H7/g6`、`φ40H7` 里的 `H7`）都在表内 | 错误 |
-| `standards.roughness` | 出现的 `Ra` 值在优先数系里（0.4/0.8/1.6/3.2/6.3/12.5/25…）；一个 Ra 都没有算错误 | 错误 |
+| id | 必填 / 可选声明 | 读什么 | 缺席时 | 级别 |
+|---|---|---|---|---|
+| `standards.material` | **必填** | 优先按 `材料` / `MATERIAL` 字段抽取（兼容 `45钢` → `45` 归一化与标签 ±20 字符窗口兜底），短牌号不再凭正文数字误命中（如 `比例 1:45`） | fail | 错误 |
+| `standards.material_table` | — | `材料` 字段值不在标准表内时单独报错，不被正文其它数字掩盖（如 `材料：Q345` + `数量 20 件`） | — | 错误 |
+| `standards.roughness` | **必填** | 至少一个 `Ra`，且每个 `Ra` 值在优先数系里（0.4/0.8/1.6/3.2/6.3/12.5/25…） | fail | 错误 |
+| `standards.fit` | **可选声明** | 配合代号（`H7/g6`、`k6/H7`）与带直径符号的单公差（`φ40H7`，避免 `M10` 误报）都在表内 | ok（附 warning） | 错误（出现时） |
+| `standards.heat_treatment` | **可选声明** | `热处理` / `HEAT TREATMENT` 字段值 ∈ `standards.json` 表内（如 `淬火+回火`） | ok（附 warning） | 错误（出现时） |
+| `standards.surface_treatment` | **可选声明** | `表面处理` / `SURFACE TREATMENT` 字段值 ∈ `standards.json` 表内（如 `发黑`、`镀锌`） | ok（附 warning） | 错误（出现时） |
+| `standards.general_tolerance` | **可选声明** | `GB/T 1804-m` 或 `未注公差：m` 等级 ∈ `{m, f, c, v}` | ok（附 warning） | 错误（出现时） |
 
-`delivery.json` 里会写 `"profile": "half"` 和 `"not_checked": ["审签…", "尺寸链闭合", "零件可加工性"]`——**半交付的 pass 不是全合规**，这份记录是为了让它不会被误当成全合规。
+`delivery.json` 会记录 `"profile"`、`"profile_source"`（`"flag"` / `"dir"` / `"config"` / `"default"`）和 `"not_checked"`（**两档都写**：`normal` 明确列出审签、尺寸链闭合、零件可加工性以及 `half` 模式才核对的标准取值；`half` 额外注明**配合/材料/热处理/表面处理选型是否正确不查**）。半交付的 `pass` 不是全合规，这份记录是为了让它不会被误当成全合规。
 
 ## 它不查什么
 
-公差配合（`H7/g6`）、材料、热处理、表面处理、尺寸链是否闭合、形位公差数值是否合理、零件能不能加工。
-工具允许模型填任意值，仓库里也没有标准表可以对照。**这些仍然需要人看**，`delivery.json` 的 `pass`
-不等于可以下厂。
+**除 `half` 模式已核的取值是否在标准表内外**，它不查：配合/材料/热处理/表面处理**选得对不对**、尺寸链是否闭合、形位公差数值是否合理、零件能不能加工。`half` 只核取值有无出处，不替人做设计决策；**这些仍然需要人看**，`delivery.json` 的 `pass` 不等于可以下厂。
 
 STEP 的包围盒只是"零件有没有被缩放/旋转、导出里有没有几何"的粗筛。真正的几何校验要把 STEP 解析成
 B-Rep 再和原生模型比对体积、面数、拓扑，那需要 OCCT（约 200 MB），本仓库没有为此引入依赖。
@@ -173,6 +180,6 @@ SolidWorks Toolbox 等外部插件或标准件库生成的标准件同样适用�
 
 ## 接进流程
 
-- AutoCAD 路线：技能第 6 步已经写了这条命令（`skills/autocad-mcp-pro/SKILL.md`）。
-- SolidWorks 路线：技能文本是上游的，本仓库不改它。要让它也走门禁，在任务指令里加一句
-  "结束前跑 `dsh-sw-cad deliver <输出目录>`，verdict 不是 pass 就返工"，或者在你的自动化脚本里作为最后一步。
+- AutoCAD 路线：技能已内置交付模式触发规则与第 6 步门禁命令（`skills/autocad-mcp-pro/SKILL.md`）。
+- SolidWorks 路线：本仓库包装的入口技能（`skills/solidworks-automation/SKILL.md`）已同步同一套交付模式触发规则与 `.dsh-sw-cad-mode` 约定；上游技能文本本身不改。要让自动化脚本也走门禁，在任务指令里加一句
+  "结束前跑 `dsh-sw-cad deliver <输出目录>`，verdict 不是 pass 就返工"，或者放进脚本最后一步。

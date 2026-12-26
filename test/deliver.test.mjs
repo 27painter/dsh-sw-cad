@@ -384,6 +384,212 @@ if (fs.existsSync(stubSource)) {
   console.log("dwg converted   -> skipped (ezdxf not available to build the stub DXF)");
 }
 
+// 13-16. CLI mode scoping & profile_source (isolated DSH_HOME so ~/.dsh/sw-cad.json is never touched).
+const CLI = path.join(HERE, "..", "bin", "dsh-sw-cad.mjs");
+const cliHome = path.join(root, "dsh-home");
+fs.mkdirSync(cliHome, { recursive: true });
+// Seed only `python` (no `profile`) so CLI deliver uses the same verified
+// interpreter as cases 1-12 without touching the user's real ~/.dsh/sw-cad.json
+// or accidentally reading a different base directory.
+fs.writeFileSync(path.join(cliHome, "sw-cad.json"), JSON.stringify({ python: PY }, null, 2) + "\n", "utf8");
+const cliEnv = {
+  ...process.env,
+  DSH_HOME: cliHome,
+  SW_CAD_BASE: path.join(root, "no-cad-base"),
+};
+function runCli(args, cwd = root) {
+  return spawnSync(process.execPath, [CLI, ...args], {
+    cwd,
+    env: cliEnv,
+    encoding: "utf8",
+  });
+}
+
+// 13. Default mode output & profile_source=default.
+const modeDefault = runCli(["mode"]);
+assert.equal(modeDefault.status, 0, `mode default must exit 0:\n${modeDefault.stderr}`);
+assert.equal(modeDefault.stdout.trim(), "normal (source: default)");
+const defaultOut = path.join(root, "default-delivery.json");
+const defaultRun = runCli(["deliver", good, "--out", defaultOut, "--require", "step"]);
+assert.equal(defaultRun.status, 0, `default deliver must pass:\n${defaultRun.stderr}\n${defaultRun.stdout}`);
+const defaultReport = JSON.parse(fs.readFileSync(defaultOut, "utf8"));
+assert.equal(defaultReport.profile_source, "default");
+
+// 14. `mode half` records profileSetAt, `mode` prints source & timestamp, deliver reports profile_source=config.
+const setHalf = runCli(["mode", "half"]);
+assert.equal(setHalf.status, 0, `mode half must exit 0:\n${setHalf.stderr}`);
+const savedCfg = JSON.parse(fs.readFileSync(path.join(cliHome, "sw-cad.json"), "utf8"));
+assert.equal(savedCfg.profile, "half");
+assert.match(savedCfg.profileSetAt, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+const modeCfg = runCli(["mode"]);
+assert.equal(modeCfg.status, 0);
+assert.match(modeCfg.stdout.trim(), /^half \(source: config, set \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\)$/);
+const cfgOut = path.join(root, "cfg-delivery.json");
+const cfgRun = runCli(["deliver", good, "--out", cfgOut, "--require", "step"]);
+assert.equal(cfgRun.status, 0, `config half deliver must pass:\n${cfgRun.stderr}\n${cfgRun.stdout}`);
+const cfgReport = JSON.parse(fs.readFileSync(cfgOut, "utf8"));
+assert.equal(cfgReport.profile, "half");
+assert.equal(cfgReport.profile_source, "config");
+
+// 15. Directory-level `.dsh-sw-cad-mode=half` overrides global `normal`, `--json` carries `profile_source=dir`,
+//     and explicit `--profile normal` overrides `.dsh-sw-cad-mode`.
+assert.equal(runCli(["mode", "normal"]).status, 0);
+const dirModeHalf = path.join(root, "dir-mode-half");
+fs.mkdirSync(dirModeHalf);
+fs.writeFileSync(path.join(dirModeHalf, ".dsh-sw-cad-mode"), "half\n", "utf8");
+const hasBadDxf = fs.existsSync(path.join(halfBadDir, "bad.dxf"));
+if (hasBadDxf) {
+  fs.copyFileSync(path.join(halfBadDir, "bad.dxf"), path.join(dirModeHalf, "bad.dxf"));
+} else {
+  stepFile(path.join(dirModeHalf, "part.step"), "AUTOMOTIVE_DESIGN", 300);
+}
+const dirOut = path.join(root, "dir-delivery.json");
+const dirRun = runCli(["deliver", dirModeHalf, "--out", dirOut, "--json"]);
+assert.equal(
+  dirRun.status,
+  hasBadDxf ? 1 : 0,
+  `dir .dsh-sw-cad-mode=half deliver unexpected exit:\n${dirRun.stderr}\n${dirRun.stdout}`,
+);
+const dirReport = JSON.parse(fs.readFileSync(dirOut, "utf8"));
+assert.equal(dirReport.profile, "half");
+assert.equal(dirReport.profile_source, "dir");
+const jsonStart = dirRun.stdout.indexOf("{");
+assert.ok(jsonStart >= 0, `expected JSON output on stdout, got:\n${dirRun.stdout}`);
+const stdoutJson = JSON.parse(dirRun.stdout.slice(jsonStart));
+assert.equal(stdoutJson.profile_source, "dir");
+
+const flagOut = path.join(root, "flag-delivery.json");
+const flagRun = runCli(["deliver", dirModeHalf, "--out", flagOut, "--profile", "normal"]);
+assert.equal(flagRun.status, 0, `--profile normal must override .dsh-sw-cad-mode:\n${flagRun.stderr}\n${flagRun.stdout}`);
+const flagReport = JSON.parse(fs.readFileSync(flagOut, "utf8"));
+assert.equal(flagReport.profile, "normal");
+assert.equal(flagReport.profile_source, "flag");
+
+const modeInDir = runCli(["mode"], dirModeHalf);
+assert.equal(modeInDir.status, 0);
+assert.match(modeInDir.stdout.trim(), /^half \(source: dir, /);
+
+// 16. Invalid `.dsh-sw-cad-mode` fails loudly instead of guessing.
+const dirModeBad = path.join(root, "dir-mode-bad");
+fs.mkdirSync(dirModeBad);
+fs.writeFileSync(path.join(dirModeBad, ".dsh-sw-cad-mode"), "full\n", "utf8");
+stepFile(path.join(dirModeBad, "part.step"), "AUTOMOTIVE_DESIGN", 300);
+const badDirRun = runCli(["deliver", dirModeBad, "--out", path.join(root, "bad-dir-delivery.json")]);
+assert.equal(badDirRun.status, 1, "invalid .dsh-sw-cad-mode must exit 1");
+assert.match(badDirRun.stderr, /invalid delivery mode/i);
+const badModeRun = runCli(["mode"], dirModeBad);
+assert.equal(badModeRun.status, 1, "mode in dir with invalid .dsh-sw-cad-mode must exit 1");
+assert.match(badModeRun.stderr, /invalid delivery mode/i);
+
+// 17-21. cad-deliver-mcp 1.2.0 standards extraction, optional declarations, and normal not_checked.
+function buildCustomDxf(dir, fileName, notes) {
+  const py = [
+    "import json, os, sys, ezdxf",
+    "base, fname, notes = sys.argv[1], sys.argv[2], json.loads(sys.argv[3])",
+    "doc = ezdxf.new('R2018', setup=True)",
+    "doc.header['$INSUNITS'] = 4",
+    "doc.layers.add('粗实线', lineweight=50)",
+    "doc.layers.add('细实线', lineweight=13)",
+    "doc.styles.add('GB', font='fangsong.ttf')",
+    "msp = doc.modelspace()",
+    "msp.add_lwpolyline([(0,0),(100,0),(100,60),(0,60)], close=True, dxfattribs={'layer':'粗实线'})",
+    "msp.add_linear_dim(base=(0,-12), p1=(0,0), p2=(100,0)).render()",
+    "blk = doc.blocks.new('TITLEBLOCK')",
+    "blk.add_lwpolyline([(0,0),(180,0),(180,40),(0,40)], close=True)",
+    "sheet = doc.layouts.get('Layout1')",
+    "sheet.dxf.paper_width, sheet.dxf.paper_height = 420, 297",
+    "sheet.add_blockref('TITLEBLOCK', (10,10))",
+    "for i, text in enumerate(notes):",
+    "    sheet.add_text(text, dxfattribs={'height':4,'style':'GB'}).set_placement((20, 60 - i*7))",
+    "doc.saveas(os.path.join(base, fname))",
+  ].join("\n");
+  fs.mkdirSync(dir, { recursive: true });
+  return spawnSync(PY, ["-c", py, dir, fileName, JSON.stringify(notes)], { encoding: "utf8" });
+}
+
+if (builtOk.status === 0 && builtBad.status === 0) {
+  // 17. Out-of-table 材料：Q345 alongside incidental "数量 20 件" must still fail material_table.
+  const q345Dir = path.join(root, "c17-q345");
+  assert.equal(buildCustomDxf(q345Dir, "q345.dxf", ["比例 1:2", "材料：Q345", "数量 20 件", "Ra 1.6"]).status, 0);
+  const q345Run = deliver(q345Dir, ["--profile", "half"]);
+  assert.equal(q345Run.code, 1);
+  const q345Fail = q345Run.report.files.flatMap((f) => f.checks.filter((c) => !c.ok).map((c) => c.id));
+  assert.ok(q345Fail.includes("standards.material_table"), `expected material_table fail, got ${q345Fail}`);
+  assert.ok(q345Fail.includes("standards.material"), `expected material fail, got ${q345Fail}`);
+
+  // 18. No material field with incidental numbers ("比例 1:45", "总长45 宽20") must fail material.
+  const noMatDir = path.join(root, "c18-nomat");
+  assert.equal(buildCustomDxf(noMatDir, "nomat.dxf", ["比例 1:45", "总长45 宽20", "Ra 1.6"]).status, 0);
+  const noMatRun = deliver(noMatDir, ["--profile", "half"]);
+  assert.equal(noMatRun.code, 1);
+  const noMatFail = noMatRun.report.files.flatMap((f) => f.checks.filter((c) => !c.ok).map((c) => c.id));
+  assert.ok(noMatFail.includes("standards.material"), `expected material fail, got ${noMatFail}`);
+
+  // 19. Suffix-normalized 材料：45钢 + Ra 1.6 with absent optional declarations passes with warnings;
+  //     missing Ra fails standards.roughness.
+  const optWarnDir = path.join(root, "c19-optwarn");
+  assert.equal(buildCustomDxf(optWarnDir, "optwarn.dxf", ["比例 1:2", "材料：45钢", "Ra 1.6"]).status, 0);
+  const optWarnRun = deliver(optWarnDir, ["--profile", "half"]);
+  assert.equal(optWarnRun.code, 0, `minimal valid half DXF must pass:\n${optWarnRun.stdout}`);
+  const optChecks = Object.fromEntries(optWarnRun.report.files.flatMap((f) => f.checks.map((c) => [c.id, c])));
+  for (const id of [
+    "standards.fit",
+    "standards.heat_treatment",
+    "standards.surface_treatment",
+    "standards.general_tolerance",
+  ]) {
+    assert.ok(optChecks[id] && optChecks[id].ok && optChecks[id].severity === "warning", `${id}: ${JSON.stringify(optChecks[id])}`);
+  }
+  const noRaDir = path.join(root, "c19-nora");
+  assert.equal(buildCustomDxf(noRaDir, "nora.dxf", ["比例 1:2", "材料：45"]).status, 0);
+  const noRaRun = deliver(noRaDir, ["--profile", "half"]);
+  assert.equal(noRaRun.code, 1);
+  const noRaFail = noRaRun.report.files.flatMap((f) => f.checks.filter((c) => !c.ok).map((c) => c.id));
+  assert.ok(noRaFail.includes("standards.roughness"), `expected roughness fail, got ${noRaFail}`);
+
+  // 20. Optional declarations (heat, surface, general tolerance) & diameter-prefixed single fit.
+  const fullOkDir = path.join(root, "c20-ok");
+  assert.equal(
+    buildCustomDxf(fullOkDir, "ok.dxf", [
+      "比例 1:2",
+      "材料：45",
+      "Ra 1.6",
+      "φ40H7",
+      "热处理：淬火+回火",
+      "表面处理：发黑",
+      "GB/T 1804-m",
+    ]).status,
+    0,
+  );
+  const fullOkRun = deliver(fullOkDir, ["--profile", "half"]);
+  assert.equal(fullOkRun.code, 0, `valid optional declarations must pass:\n${fullOkRun.stdout}`);
+
+  const fullBadDir = path.join(root, "c20-bad");
+  assert.equal(
+    buildCustomDxf(fullBadDir, "bad.dxf", [
+      "比例 1:2",
+      "材料：45",
+      "Ra 1.6",
+      "热处理：淬火后低温回火",
+      "未注公差：x",
+    ]).status,
+    0,
+  );
+  const fullBadRun = deliver(fullBadDir, ["--profile", "half"]);
+  assert.equal(fullBadRun.code, 1);
+  const fullBadFail = fullBadRun.report.files.flatMap((f) => f.checks.filter((c) => !c.ok).map((c) => c.id));
+  assert.ok(fullBadFail.includes("standards.heat_treatment"), `expected heat_treatment fail, got ${fullBadFail}`);
+  assert.ok(fullBadFail.includes("standards.general_tolerance"), `expected general_tolerance fail, got ${fullBadFail}`);
+}
+
+// 21. normal mode delivery.json must also populate not_checked.
+const normalNcRun = deliver(good, ["--profile", "normal"]);
+assert.equal(normalNcRun.code, 0);
+assert.ok(
+  Array.isArray(normalNcRun.report.not_checked) && normalNcRun.report.not_checked.length > 0,
+  `normal mode must populate not_checked, got ${JSON.stringify(normalNcRun.report.not_checked)}`,
+);
+
 fs.rmSync(root, { recursive: true, force: true });
-console.log("deliver: 12 cases behave as intended");
+console.log("deliver: 21 cases behave as intended");
 

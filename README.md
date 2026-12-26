@@ -32,7 +32,7 @@ dsh-sw-cad deliver D:\work\part-001 --require drawing,pdf
 | `dsh-sw-cad` CLI | install, doctor, where, serve, **deliver**, **mode** | **authored here** |
 | Codex plugin shell | `.codex-plugin/plugin.json`, `.mcp.json`, two lazy skills, and a read-only `SessionStart` preflight | **authored here** |
 | Antigravity plugin shell | `.antigravity-plugin/plugin.json`, `mcp_config.json`, root `hooks.json`, and `scripts/antigravity-preflight.mjs` (reuses `skills/` and `assets/icon.png`) | **authored here** |
-| `deliver` checker & value table | Offline verification for DXF/DWG/PDF/STEP/review reports and the half-delivery value table (fits, material grades, heat and surface treatment, Ra series); no copy is kept in this repository | upstream [27painter/cad-deliver-mcp](https://github.com/27painter/cad-deliver-mcp), from PyPI, pinned to `1.1.1` |
+| `deliver` checker & value table | Offline verification for DXF/DWG/PDF/STEP/review reports and the half-delivery value table (fits, material grades, heat and surface treatment, Ra series, general tolerance); no copy is kept in this repository | upstream [27painter/cad-deliver-mcp](https://github.com/27painter/cad-deliver-mcp), from PyPI, pinned to `1.2.0` |
 | `patches/` | One upstream AutoCAD defect fixed across two targeted patches, offered upstream as PR #16 | **authored here** |
 
 Nothing upstream is vendored. The installer fetches the PyPI packages and clones the skill at a pinned
@@ -130,8 +130,8 @@ Node ≥ 20 for the Codex plugin, Antigravity plugin, dsh plugin, and npm routes
 back to a codeload zip when git is blocked.
 
 The `deliver` command is powered by upstream [`cad-deliver-mcp`](https://github.com/27painter/cad-deliver-mcp)
-(PyPI, pinned to `1.1.1` in [`lib/upstream.json`](lib/upstream.json)). `bootstrap.ps1` and `dsh-sw-cad install`
-install it automatically; for standalone `deliver` use on a machine without CAD, run `pip install cad-deliver-mcp==1.1.1`
+(PyPI, pinned to `1.2.0` in [`lib/upstream.json`](lib/upstream.json)). `bootstrap.ps1` and `dsh-sw-cad install`
+install it automatically; for standalone `deliver` use on a machine without CAD, run `pip install cad-deliver-mcp==1.2.0`
 (which pulls `ezdxf` and `PyMuPDF`).
 
 The two upstream projects' own install instructions, kept verbatim for debugging a hand install, are in
@@ -284,35 +284,28 @@ Warnings never change the exit code and always carry their reason: AP203, a nati
 drawing with only one line weight. **A missing Python dependency is not in that list** — it is the `unknown`
 case above, and it exits 2.
 
-**What it does not check, and will not pretend to:** tolerance and fit values (`H7/g6`), material, heat
-treatment, surface finish, whether a dimension chain closes, whether the part can actually be machined.
-The tools let a model type any of those, and there is no standard table here to compare against. `pass`
-means the files hold up as files — not that the drawing is ready for the shop.
+**What it does not check, and will not pretend to:** except for the values verified against the standards table in `half` mode, it does not check whether fits, material, heat treatment, or surface finish are the right engineering choices, and never checks dimension-chain closure or machinability. `pass` means the files hold up as files — not that the drawing is ready for the shop.
 
-Rules per check, and the JSON shape: [`docs/delivery.md`](docs/delivery.md). The AutoCAD skill ships the
-step as item 6 of its workflow; the SolidWorks skill is upstream text and is not modified here, so on that
-route the check has to be invoked — in the task instruction, or as the last step of your script.
+Rules per check, and the JSON shape: [`docs/delivery.md`](docs/delivery.md). Both the AutoCAD and SolidWorks plugin wrapper skills carry the same delivery-mode trigger rule and `.dsh-sw-cad-mode` convention; the upstream SolidWorks skill text itself is left untouched.
 
 ### Two profiles
 
-`normal` (default) checks the files. `half` also requires the values written on the drawing to come from the
-standards table shipped with `cad-deliver-mcp` (PyPI, pinned to `1.1.1`; this repository no longer holds a copy):
-fits (`H7/g6`), material grades (`45`, `40Cr`, `6061`), roughness in the preferred series. A value outside the
-table fails, and so does a drawing with no material and no `Ra`. Both `normal` and `half` are historical spellings
-mapped upstream to rule profile `LEGACY_COMPAT` + `delivery_mode` (`normal` / `half`).
+There are only two profiles — `normal` and `half` — with **no `full` profile**. `normal` (default) checks the files. `half` also requires values to come from the standards table shipped with `cad-deliver-mcp` (PyPI, pinned to `1.2.0`; this repository no longer holds a copy): material grade (field-extracted from `材料` / `MATERIAL`, preventing incidental body-text hits) and at least one `Ra` are **mandatory** (missing fails), while fits (including `H7/g6` and `φ40H7`), heat treatment, surface treatment, and general tolerance are **optional declarations** (missing warns without failing; present must be in the table). Both `normal` and `half` are historical spellings mapped upstream to rule profile `LEGACY_COMPAT` + `delivery_mode` (`normal` / `half`).
 
 ```powershell
-dsh-sw-cad mode half        # set once; every later deliver inherits it
-dsh-sw-cad mode             # what is set now
+# Recommended: per-task binding inside the delivery folder (does not leak to other jobs)
+Set-Content -Path D:\work\part-001\.dsh-sw-cad-mode -Value half
+
+dsh-sw-cad mode half        # set global default in ~/.dsh/sw-cad.json
+dsh-sw-cad mode             # show active value, source, and timestamp
 dsh-sw-cad deliver D:\work\part-001 --profile half   # one-off override
 ```
 
-The choice is made once per job, not per part — a batch of twenty drawings should not stop and ask twenty
-times. The skill asks a single question at the start, and only when the request does not already say what
-the drawing is for.
+Precedence: `--profile` > `.dsh-sw-cad-mode` inside the target directory (single line `normal` or `half`; invalid values fail immediately) > `~/.dsh/sw-cad.json` > `normal`.
 
-`delivery.json` records `"profile": "half"` together with what is still unchecked. **A half-delivery pass
-is not full compliance**, and the report says so instead of letting the two be confused.
+The choice is made once per job, not per part. When a request already specifies material, fit/tolerance, or surface-finish requirements, both skills recommend `half`; stay on `normal` only when explicitly doing internal drafts/prototyping; ask once at the start when neither is clear.
+
+`delivery.json` records `"profile"`, `"profile_source"` (`"flag"` / `"dir"` / `"config"` / `"default"`), and what is still unchecked. **A half-delivery pass is not full compliance** (it never judges whether the chosen value is right), and the report says so instead of letting the two be confused.
 
 ## What it costs in context
 
@@ -460,7 +453,7 @@ codex mcp get solidworks
 |---|---|---|
 | AutoCAD MCP server | [U-C4N/Autocad-MCP](https://github.com/U-C4N/Autocad-MCP), from PyPI, pinned to 1.9.0 | MIT |
 | SolidWorks skill + MCP server | [wzyn20051216/solidworks-automation-skill](https://github.com/wzyn20051216/solidworks-automation-skill), cloned at a pinned commit | MIT |
-| Delivery checker & standards table | [27painter/cad-deliver-mcp](https://github.com/27painter/cad-deliver-mcp), from PyPI, pinned to 1.1.1 | MIT |
+| Delivery checker & standards table | [27painter/cad-deliver-mcp](https://github.com/27painter/cad-deliver-mcp), from PyPI, pinned to 1.2.0 | MIT |
 | AutoCAD skill, CLI, installer, `deliver` wrapper, `patches/`, this README | this repository | MIT |
 
 **One deliberate exception to "we do not touch upstream":** `patches/` carries two targeted patches for
@@ -472,13 +465,14 @@ reports drift. The earlier SolidWorks edge-length/diameter patch was fixed upstr
 
 ## Versions
 
-### 3.5.0
+### 3.6.0
 
-Adds coexistence and division-of-work guidance for third-party standard-part plugins such as Daguo Gongjiang, plus the optional standalone `DggjMcp.exe --mcp` boundary (addressing issue #1): prefer external sources for standard parts, ask the user first instead of modelling from scratch when only a specification is given, and assemble external files via `solidworks_add_component`. Updates `skills/solidworks-automation/SKILL.md` (working-discipline rule 5), `docs/delivery.md` (clarifying that `model.unchecked` applies equally to externally generated standard parts), and `test/pins-and-paths.test.mjs` with static consistency assertions. Upstream pins are unchanged (`cad-deliver-mcp` remains `1.1.1`).
+Clarifies the `normal` / `half` delivery-mode boundary, adds per-directory scoping, and bumps pinned `cad-deliver-mcp` from `1.1.1` to `1.2.0`: adds `.dsh-sw-cad-mode` binding (`--profile` > `.dsh-sw-cad-mode` > `~/.dsh/sw-cad.json` > `normal`, failing loudly on invalid values), source and `profileSetAt` output in `dsh-sw-cad mode`, and `profile_source` (`flag` / `dir` / `config` / `default`) in `delivery.json`. Upstream `1.2.0` switches material matching to field extraction (preventing false hits like `比例 1:45` and always flagging `材料：Q345` alongside `数量 20 件`), adds optional-declaration checks for heat treatment, surface treatment, general tolerance, and `φ40H7` single tolerances, and populates `not_checked` in both modes. Updates `docs/delivery.md`, both READMEs, both wrapper skills, static assertions, and CLI/standards tests (`deliver: 21 cases`).
 
 <details>
 <summary>Earlier releases</summary>
 
+- **3.5.0** — Adds coexistence and division-of-work guidance for third-party standard-part plugins such as Daguo Gongjiang, plus the optional standalone `DggjMcp.exe --mcp` boundary (addressing issue #1): prefer external sources for standard parts, ask the user first instead of modelling from scratch when only a specification is given, and assemble external files via `solidworks_add_component`. Updates `skills/solidworks-automation/SKILL.md` (working-discipline rule 5), `docs/delivery.md` (clarifying that `model.unchecked` applies equally to externally generated standard parts), and `test/pins-and-paths.test.mjs` with static consistency assertions. Upstream pins are unchanged (`cad-deliver-mcp` remains `1.1.1`).
 - **3.4.0** — Bumps pinned upstream dependencies: `autocad-mcp-pro` `1.6.0` → `1.9.0` (260 catalog tools / 6 discovery entry tools, 1,267 idle tokens) and `solidworks-automation-skill` `2750ac0892fa` (v2.0.0) → `07704974cbff` (v2.2.0, 72 tools / 3 entry tools, 474 idle tokens; combined 1,741 vs. 105,615 direct, 98.4% cut), with `cad-deliver-mcp` unchanged at `1.1.1`. Retires the `sw-edge-length-diameter` patch (fixed upstream in PR #69), updates the `acad-dimension-rotation` patch anchor for `1.9.0`, and sets `SW_AUTO_INSTALL_DEPENDENCIES: "off"` for SolidWorks MCP sessions.
 - **3.3.4** — dsh 0.3 compatibility: widened `@deepseek-ai/dsh-mcp-client` peer range to `>=0.2.0-rc.1 <0.4.0-0` with matching `engines.dsh`, and rewrote `lib/mcp-client.mjs` to resolve the running host's copy (including inside `app.asar`) instead of a bare import.
 - **3.3.3** — Bumped pinned `cad-deliver-mcp` from `1.0.1` to `1.1.1` (blocking unsupported file kinds and unreadable PDFs as `unknown`, requiring an occupied layer in `drawing.layers`, warning on GBK/UTF-8 mojibake, and inspecting all PDF pages) and derived pin assertions from `lib/upstream.json`.

@@ -47,10 +47,11 @@ const HELP = `dsh-sw-cad ${PKG.version}
                                report present/missing pieces, change nothing
   deliver <dir|file>... [--require drawing,pdf] [--profile normal|half] [--out delivery.json] [--json] [--quiet]
                                check what a job produced and write delivery.json;
+                               profile precedence: --profile > .dsh-sw-cad-mode > ~/.dsh/sw-cad.json > normal;
                                exit 0 it holds up, 1 it does not, 2 could not judge
                                (2 means a reader was missing - never a pass)
-  mode [normal|half]           show or set the delivery profile that deliver uses
-                               by default (saved in ~/.dsh/sw-cad.json)
+  mode [normal|half]           show (with source & timestamp) or set the global
+                               default delivery profile saved in ~/.dsh/sw-cad.json
   where                        print the resolved paths
   version                      print the version
 
@@ -349,21 +350,133 @@ function cmdDoctor(argv) {
 // this reads it back and decides whether it holds up. It uses
 // pythonForDeliver(layout) (venv-solidworks -> venv-autocad -> python) so
 // doctor and deliver always pick the same interpreter.
+const DIR_MODE_FILE = ".dsh-sw-cad-mode";
+
+function readDirModeFile(filePath) {
+  let raw = "";
+  try {
+    raw = fs.readFileSync(filePath, "utf8").replace(/^\uFEFF/, "");
+  } catch (err) {
+    die(`could not read ${filePath}: ${err.message}`);
+  }
+  const trimmed = raw.trim();
+  if (trimmed !== "normal" && trimmed !== "half") {
+    die(`invalid delivery mode in ${filePath}: expected "normal" or "half" (got ${JSON.stringify(trimmed)})`);
+  }
+  return trimmed;
+}
+
+function resolveDeliverProfile(argv) {
+  const targets = [];
+  let hasProfileFlag = false;
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "--profile") {
+      hasProfileFlag = true;
+      i++;
+    } else if (a.startsWith("--profile=")) {
+      hasProfileFlag = true;
+    } else if (a === "--out" || a === "--require") {
+      i++;
+    } else if (a.startsWith("--out=") || a.startsWith("--require=")) {
+      continue;
+    } else if (a === "--json" || a === "--quiet" || a === "-h" || a === "--help") {
+      continue;
+    } else if (a.startsWith("-")) {
+      continue;
+    } else {
+      targets.push(a);
+    }
+  }
+  if (hasProfileFlag) {
+    return { profile: null, source: "flag", inject: false };
+  }
+  const seenModeFiles = new Set();
+  const foundModes = [];
+  for (const target of targets) {
+    if (!exists(target)) continue;
+    let dir;
+    try {
+      const abs = path.resolve(target);
+      dir = fs.statSync(abs).isDirectory() ? abs : path.dirname(abs);
+    } catch {
+      continue;
+    }
+    const modePath = path.join(dir, DIR_MODE_FILE);
+    if (!exists(modePath) || seenModeFiles.has(modePath)) continue;
+    seenModeFiles.add(modePath);
+    foundModes.push({ modePath, value: readDirModeFile(modePath) });
+  }
+  if (foundModes.length > 0) {
+    const first = foundModes[0].value;
+    const conflict = foundModes.find((m) => m.value !== first);
+    if (conflict) {
+      die(
+        `conflicting ${DIR_MODE_FILE} values across targets: ${foundModes[0].modePath}=${first}, ${conflict.modePath}=${conflict.value}`,
+      );
+    }
+    return { profile: first, source: "dir", inject: true };
+  }
+  const saved = (readConfig() || {}).profile;
+  if (saved === "half" || saved === "normal") {
+    return { profile: saved, source: "config", inject: true };
+  }
+  return { profile: "normal", source: "default", inject: false };
+}
+
+function resolveOutPath(argv) {
+  let raw = "delivery.json";
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "--out" && i + 1 < argv.length) {
+      raw = argv[++i];
+    } else if (a.startsWith("--out=")) {
+      raw = a.slice("--out=".length);
+    }
+  }
+  return path.isAbsolute(raw) ? raw : path.resolve(process.cwd(), raw);
+}
+
+function patchReportProfileSource(absOut, profileSource) {
+  if (!exists(absOut)) return null;
+  let report;
+  try {
+    report = JSON.parse(fs.readFileSync(absOut, "utf8"));
+  } catch {
+    return null;
+  }
+  if (!report || typeof report !== "object" || Array.isArray(report) || typeof report.verdict !== "string") {
+    return null;
+  }
+  report.profile_source = profileSource;
+  fs.writeFileSync(absOut, JSON.stringify(report, null, 2) + "\n", "utf8");
+  return report;
+}
+
 function cmdDeliver(argv) {
   const script = path.join(PKG_ROOT, "lib", "deliver.py");
   if (!exists(script)) die(`deliver.py is missing from the package at ${script}`);
   const layout = resolveLayout();
   const python = pythonForDeliver(layout);
-  // A profile named on the command line wins; otherwise the one saved by
-  // `dsh-sw-cad mode`. Batch runs rely on this: the choice is made once for the
-  // job, not once per part.
-  const args = [...argv];
-  if (!argv.includes("--profile")) {
-    const saved = (readConfig() || {}).profile;
-    if (saved === "half" || saved === "normal") args.push("--profile", saved);
+  if (argv.includes("-h") || argv.includes("--help")) {
+    const helpRes = spawnSync(python, [script, ...argv], { stdio: "inherit" });
+    if (helpRes.error) die(`could not run ${python}: ${helpRes.error.message}`);
+    process.exit(helpRes.status === null ? 1 : helpRes.status);
   }
+  // Precedence: --profile > <target-dir>/.dsh-sw-cad-mode > ~/.dsh/sw-cad.json > normal.
+  const { profile, source, inject } = resolveDeliverProfile(argv);
+  const wantJson = argv.includes("--json");
+  const args = wantJson ? argv.filter((a) => a !== "--json") : [...argv];
+  if (inject) args.push("--profile", profile);
+  const absOut = resolveOutPath(argv);
   const res = spawnSync(python, [script, ...args], { stdio: "inherit" });
   if (res.error) die(`could not run ${python}: ${res.error.message}`);
+  if (res.status === 0 || res.status === 1 || res.status === 2) {
+    const patched = patchReportProfileSource(absOut, source);
+    if (wantJson && patched) {
+      process.stdout.write(JSON.stringify(patched, null, 2) + "\n");
+    }
+  }
   process.exit(res.status === null ? 1 : res.status);
 }
 
@@ -371,14 +484,26 @@ function cmdMode(argv) {
   const wanted = argv[0];
   const cfg = readConfig() || {};
   if (!wanted) {
-    console.log(cfg.profile || "normal");
+    const cwdModeFile = path.join(process.cwd(), DIR_MODE_FILE);
+    if (exists(cwdModeFile)) {
+      const dirMode = readDirModeFile(cwdModeFile);
+      console.log(`${dirMode} (source: dir, ${cwdModeFile})`);
+      return;
+    }
+    if (cfg.profile === "half" || cfg.profile === "normal") {
+      const suffix = cfg.profileSetAt ? `, set ${cfg.profileSetAt}` : "";
+      console.log(`${cfg.profile} (source: config${suffix})`);
+      return;
+    }
+    console.log("normal (source: default)");
     return;
   }
   if (wanted !== "normal" && wanted !== "half") {
     die(`mode takes "normal" or "half" (got ${wanted})`);
   }
-  writeConfig({ ...cfg, profile: wanted });
-  log(`delivery profile: ${wanted}`);
+  const profileSetAt = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+  writeConfig({ ...cfg, profile: wanted, profileSetAt });
+  log(`delivery profile: ${wanted} (source: config, set ${profileSetAt})`);
   if (wanted === "half") {
     log(
       `values on the drawing must come from the standards table shipped with cad-deliver-mcp (${PINS.cadDeliver.version}); 审签 and 尺寸链闭合 are still not checked`,

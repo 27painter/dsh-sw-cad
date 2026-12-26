@@ -2,6 +2,23 @@
 
 All notable changes to `dsh-sw-cad` are documented in this file.
 
+## [3.6.0] - 2026-12-26
+
+### Changed
+- **Upstream `cad-deliver-mcp` pin bump (`1.1.1` → `1.2.0`)**:
+  - Updated `lib/upstream.json` (`validated: "2026-12-26"`), `bootstrap.ps1`, `install.ps1`, `THIRD-PARTY-NOTICES.md`, `.github/workflows/check.yml`, docs, and skills.
+  - Inherits field-based material extraction (preventing incidental hits like `比例 1:45` and always flagging `材料：Q345` alongside `数量 20 件`), optional-declaration checks for `heat_treatment`, `surface_treatment`, `general_tolerance`, and diameter-prefixed single tolerances (`φ40H7`), and `not_checked` populated in both `normal` and `half` modes.
+- **Delivery-mode scoping & provenance (`bin/dsh-sw-cad.mjs`)**:
+  - Added per-directory `.dsh-sw-cad-mode` binding (single line `normal` or `half`; invalid values fail loudly without guessing) with precedence `--profile` > `.dsh-sw-cad-mode` > `~/.dsh/sw-cad.json` > `normal`.
+  - Updated `dsh-sw-cad mode` to save `profileSetAt` (UTC ISO timestamp) and print the active value together with its source (`dir`, `config` with timestamp, or `default`).
+  - Added `profile_source` (`flag` / `dir` / `config` / `default`) patching to `delivery.json` (and re-emitted JSON on `--json`) while preserving the existing `--profile normal|half` values and `0` / `1` / `2` exit codes.
+- **Boundary docs & aligned skill triggers (`docs/delivery.md`, `README.zh.md`, `README.md`, `skills/autocad-mcp-pro/SKILL.md`, `skills/solidworks-automation/SKILL.md`)**:
+  - Resolved the contradiction between "what is not checked" and `half` mode, explicitly noting that there is no `full` profile, and documenting mandatory (`material`, `Ra`) vs optional declarations (`fit`, `heat_treatment`, `surface_treatment`, `general_tolerance`).
+  - Flipped the inverted trigger in `skills/autocad-mcp-pro/SKILL.md` (explicit material/tolerance/surface requirements now recommend `half` instead of skipping the prompt) and added the same section to `skills/solidworks-automation/SKILL.md`, preferring per-directory `.dsh-sw-cad-mode`.
+- **Tests & manifests (`test/pins-and-paths.test.mjs`, `test/deliver.test.mjs`, `package.json`, `package-lock.json`, `.codex-plugin/plugin.json`, `.antigravity-plugin/plugin.json`)**:
+  - Added static consistency assertions for the delivery-mode docs and skills (including optional check IDs), 4 isolated CLI scoping tests (13–16), and 5 `cad-deliver-mcp 1.2.0` standards/not_checked tests (`deliver: 21 cases`).
+  - Bumped version to `3.6.0`.
+
 ## [3.5.0] - 2026-12-25
 
 ### Changed
